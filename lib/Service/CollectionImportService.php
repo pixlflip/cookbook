@@ -71,10 +71,12 @@ class CollectionImportService {
 			}
 
 			$title = $this->normalizeTitle($anchor->textContent);
+			if ($this->isNavigationAnchor($anchor)) {
+				continue;
+			}
 			if (!$this->looksLikeRecipeLink($url, $title, $anchor)) {
 				continue;
 			}
-
 			if (!isset($candidates[$url]) || ($candidates[$url] === '' && $title !== '')) {
 				$candidates[$url] = $title;
 			}
@@ -103,9 +105,12 @@ class CollectionImportService {
 	private function determineBaseUrl(\DOMXPath $xpath, string $pageUrl): string {
 		$base = $xpath->query('//base[@href]');
 		if ($base !== false && $base->length > 0) {
-			$resolved = $this->resolveUrl($base->item(0)->getAttribute('href'), $pageUrl);
-			if ($resolved !== null) {
-				return $resolved;
+			$baseNode = $base->item(0);
+			if ($baseNode instanceof \DOMElement) {
+				$resolved = $this->resolveUrl($baseNode->getAttribute('href'), $pageUrl);
+				if ($resolved !== null) {
+					return $resolved;
+				}
 			}
 		}
 
@@ -133,23 +138,6 @@ class CollectionImportService {
 				continue;
 			}
 
-			array_walk_recursive($data, function ($value, $key) use (&$result, $baseUrl) {
-				if ($key === 'url' && is_string($value)) {
-					$url = $this->resolveUrl($value, $baseUrl);
-					if ($url !== null) {
-						$result[$url] = $result[$url] ?? '';
-					}
-				}
-			});
-		}
-
-		// Pick up names from ItemList elements to title the URLs.
-		foreach ($xpath->query("//script[@type='application/ld+json']") as $node) {
-			$data = json_decode((string)$node->nodeValue, true);
-			if (!is_array($data)) {
-				continue;
-			}
-
 			$stack = [$data];
 			while ($stack !== []) {
 				$item = array_pop($stack);
@@ -158,13 +146,15 @@ class CollectionImportService {
 				}
 
 				$type = $item['@type'] ?? null;
-				if ($type === 'ListItem' || (is_array($type) && in_array('ListItem', $type, true))) {
+				$types = is_array($type) ? $type : [$type];
+
+				if (in_array('ListItem', $types, true) || in_array('Recipe', $types, true)) {
 					$url = $item['url'] ?? null;
 					$name = $item['name'] ?? null;
-					if (is_string($url) && is_string($name)) {
+					if (is_string($url)) {
 						$resolved = $this->resolveUrl($url, $baseUrl);
 						if ($resolved !== null && ($result[$resolved] ?? '') === '') {
-							$result[$resolved] = $this->normalizeTitle($name);
+							$result[$resolved] = is_string($name) ? $this->normalizeTitle($name) : '';
 						}
 					}
 				}
@@ -180,6 +170,29 @@ class CollectionImportService {
 		return $result;
 	}
 
+	private function isNavigationAnchor(\DOMElement $anchor): bool {
+		$node = $anchor->parentNode;
+		$blockedTags = ['nav', 'header', 'footer'];
+		$blockedClasses = ['nav', 'menu', 'sidebar', 'footer', 'breadcrumb', 'widget'];
+
+		for ($i = 0; $node instanceof \DOMElement && $i < 6; $i++) {
+			if (in_array(strtolower($node->tagName), $blockedTags, true)) {
+				return true;
+			}
+
+			$marker = strtolower($node->getAttribute('class') . ' ' . $node->getAttribute('id'));
+			foreach ($blockedClasses as $word) {
+				if ($marker !== '' && str_contains($marker, $word)) {
+					return true;
+				}
+			}
+
+			$node = $node->parentNode;
+		}
+
+		return false;
+	}
+
 	private function looksLikeRecipeLink(string $url, string $title, \DOMElement $anchor): bool {
 		$path = strtolower((string)parse_url($url, PHP_URL_PATH));
 
@@ -193,6 +206,16 @@ class CollectionImportService {
 			}
 		}
 
+		// Navigation entries often read "Vegan Recipes" etc.
+		if (preg_match('/\brecipes?$/i', $title)) {
+			return false;
+		}
+
+		// Short links like "DF" or "GF" are category shortcuts.
+		if ($title !== '' && mb_strlen($title) <= 3) {
+			return false;
+		}
+
 		$classAndRel = strtolower($anchor->getAttribute('class') . ' ' . $anchor->getAttribute('rel') . ' ' . $anchor->getAttribute('itemprop'));
 		if (str_contains($classAndRel, 'recipe')) {
 			return true;
@@ -204,10 +227,14 @@ class CollectionImportService {
 			}
 		}
 
-		// A deep link with a human readable title is a plausible recipe page.
+		// Links inside an article are usually the cards of a listing page.
+		if ($this->hasAncestorTag($anchor, 'article')) {
+			return $title !== '' && mb_strlen($title) >= 3;
+		}
+
+		// Otherwise require a slug-like deep link with a human readable title.
 		$segments = array_values(array_filter(explode('/', $path)));
 		if (count($segments) >= 2 && $title !== '' && mb_strlen($title) >= 4) {
-			// Exclude obvious navigation/legal pages.
 			$exclude = ['about', 'contact', 'privacy', 'terms', 'login', 'register', 'shop', 'cart', 'newsletter'];
 			foreach ($exclude as $word) {
 				if (in_array($word, $segments, true)) {
@@ -215,7 +242,23 @@ class CollectionImportService {
 				}
 			}
 
-			return true;
+			$last = end($segments);
+
+			return strlen($last) >= 15 || preg_match('/\d/', $last) === 1;
+		}
+
+		return false;
+	}
+
+	private function hasAncestorTag(\DOMElement $element, string $tag): bool {
+		$node = $element->parentNode;
+
+		while ($node instanceof \DOMElement) {
+			if (strtolower($node->tagName) === $tag) {
+				return true;
+			}
+
+			$node = $node->parentNode;
 		}
 
 		return false;
@@ -258,6 +301,8 @@ class CollectionImportService {
 
 	private function normalizeTitle(string $title): string {
 		$title = preg_replace('/\s+/u', ' ', $title) ?? $title;
+		// Recipe cards often prefix the title with the rating, e.g. "121 reviews / 5 average Name".
+		$title = preg_replace('/^\s*[\d.,]+\s*reviews?\s*\/\s*[\d.]+\s*average\s+/iu', '', $title) ?? $title;
 
 		return trim($title);
 	}

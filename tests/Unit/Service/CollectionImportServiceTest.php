@@ -74,4 +74,36 @@ class CollectionImportServiceTest extends TestCase {
 
 		$this->assertCount(1, $links);
 	}
+
+	public function testPrefersArticleCardsOverNavigation(): void {
+		$html = <<<'HTML'
+			<html><body>
+			<nav class="main-menu">
+				<a href="/recipes/vegan">Vegan Recipes</a>
+				<a href="/recipes/quick-and-easy">Quick and Easy Recipes</a>
+			</nav>
+			<article class="post-card">
+				<a href="/chickpea-curry">Chickpea Curry</a>
+			</article>
+			<article class="post-card">
+				<a href="/bistro-salad">Bistro Salad</a>
+			</article>
+			</body></html>
+			HTML;
+
+		$urls = array_column($this->parse($html), 'url');
+
+		$this->assertContains('https://blog.example.com/chickpea-curry', $urls);
+		$this->assertContains('https://blog.example.com/bistro-salad', $urls);
+		$this->assertNotContains('https://blog.example.com/recipes/vegan', $urls);
+		$this->assertNotContains('https://blog.example.com/recipes/quick-and-easy', $urls);
+	}
+
+	public function testCleansRatingPrefixFromTitles(): void {
+		$html = '<html><body><article><a href="/chickpea-curry">121 reviews / 5 average Chickpea Curry</a></article></body></html>';
+
+		$links = $this->parse($html);
+
+		$this->assertSame('Chickpea Curry', $links[0]['title']);
+	}
 }
