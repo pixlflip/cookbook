@@ -8,6 +8,7 @@ namespace OCA\Cookbook\Service;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use OCA\Cookbook\Helper\IdValidator;
 use OCA\Cookbook\Helper\RecipeYieldHelper;
 
 /**
@@ -70,6 +71,8 @@ class MealPlanService {
 	 * @return array<string, mixed>
 	 */
 	public function getEntry(string $id): array {
+		$id = IdValidator::assertValid($id, 'meal plan entry id');
+
 		foreach ($this->load() as $entry) {
 			if (($entry['id'] ?? null) === $id) {
 				return $entry;
@@ -116,6 +119,7 @@ class MealPlanService {
 	 * @return array<string, mixed> the stored entry
 	 */
 	public function updateEntry(string $id, array $input): array {
+		$id = IdValidator::assertValid($id, 'meal plan entry id');
 		$entries = $this->load();
 		$updated = null;
 
@@ -153,6 +157,7 @@ class MealPlanService {
 	}
 
 	public function deleteEntry(string $id): void {
+		$id = IdValidator::assertValid($id, 'meal plan entry id');
 		$entries = array_values(array_filter($this->load(), fn ($entry) => ($entry['id'] ?? null) !== $id));
 		$this->save($entries);
 	}

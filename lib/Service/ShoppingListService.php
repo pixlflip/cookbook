@@ -8,6 +8,7 @@ namespace OCA\Cookbook\Service;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
+use OCA\Cookbook\Helper\IdValidator;
 use OCA\Cookbook\Helper\Ingredient\AisleClassifier;
 use OCA\Cookbook\Helper\Ingredient\IngredientMerger;
 use OCA\Cookbook\Helper\Ingredient\IngredientParser;
@@ -72,6 +73,7 @@ class ShoppingListService {
 	 * @return array<string, mixed>
 	 */
 	public function getList(string $id): array {
+		$id = IdValidator::assertValid($id, 'shopping list id');
 		$list = $this->data->readJson(self::FOLDER . '/' . $id . '.json', []);
 
 		if (($list['id'] ?? null) === null) {
@@ -114,6 +116,7 @@ class ShoppingListService {
 	}
 
 	public function deleteList(string $id): void {
+		$id = IdValidator::assertValid($id, 'shopping list id');
 		$this->data->delete(self::FOLDER . '/' . $id . '.json');
 	}
 
@@ -236,6 +239,7 @@ class ShoppingListService {
 	 * @return array<string, mixed>
 	 */
 	public function updateItem(string $listId, string $itemId, array $fields): array {
+		$itemId = IdValidator::assertValid($itemId, 'shopping list item id');
 		$list = $this->getList($listId);
 		$updated = null;
 
@@ -294,6 +298,7 @@ class ShoppingListService {
 	}
 
 	public function deleteItem(string $listId, string $itemId): void {
+		$itemId = IdValidator::assertValid($itemId, 'shopping list item id');
 		$list = $this->getList($listId);
 		$list['items'] = array_values(array_filter($list['items'], fn ($item) => ($item['id'] ?? null) !== $itemId));
 		$this->storeList($list);
@@ -404,7 +409,7 @@ class ShoppingListService {
 			if (!is_array($item)) {
 				continue;
 			}
-			$item['id'] = $item['id'] ?? bin2hex(random_bytes(8));
+			$item['id'] = IdValidator::isValid($item['id'] ?? null) ? $item['id'] : bin2hex(random_bytes(8));
 			$item['checked'] = (bool)($item['checked'] ?? false);
 			$item['aisle'] = in_array($item['aisle'] ?? null, AisleClassifier::AISLES, true)
 				? $item['aisle']
@@ -419,6 +424,7 @@ class ShoppingListService {
 	 * @param array<string, mixed> $list
 	 */
 	private function storeList(array $list): void {
+		$list['id'] = IdValidator::assertValid($list['id'] ?? null, 'shopping list id');
 		$list['updatedAt'] = (new DateTimeImmutable())->format(DATE_ATOM);
 		$this->data->writeJson(self::FOLDER . '/' . $list['id'] . '.json', $list);
 	}

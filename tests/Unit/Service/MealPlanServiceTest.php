@@ -6,10 +6,12 @@
 
 namespace OCA\Cookbook\tests\Unit\Service;
 
+use OCA\Cookbook\Exception\InvalidIdException;
 use OCA\Cookbook\Helper\RecipeYieldHelper;
 use OCA\Cookbook\Service\CookbookDataService;
 use OCA\Cookbook\Service\MealPlanService;
 use OCA\Cookbook\Service\RecipeService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class MealPlanServiceTest extends TestCase {
@@ -112,5 +114,43 @@ class MealPlanServiceTest extends TestCase {
 		$this->storage['mealplan.json'] = ['entries' => 'not-an-array'];
 
 		$this->assertSame([], $this->sut->getEntries());
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function dpInvalidIds(): array {
+		return [
+			'path traversal' => ['../x'],
+			'slash' => ['a/b'],
+			'empty' => [''],
+			'overlong' => [str_repeat('a', 32)],
+			'not hex' => ['zzzzzzzzzzzzzzzz'],
+			'newline' => ["0123456789abcdef\n"],
+		];
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testGetEntryRejectsInvalidIds(string $id): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->getEntry($id);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testUpdateEntryRejectsInvalidIds(string $id): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->updateEntry($id, ['name' => 'x']);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testDeleteEntryRejectsInvalidIds(string $id): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->deleteEntry($id);
+	}
+
+	public function testValidButUnknownEntryIdIsNotFound(): void {
+		$this->expectException(\InvalidArgumentException::class);
+		$this->expectExceptionMessage('not found');
+		$this->sut->getEntry('aaaaaaaaaaaaaaaa');
 	}
 }

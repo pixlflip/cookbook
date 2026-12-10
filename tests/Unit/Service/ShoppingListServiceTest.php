@@ -6,6 +6,8 @@
 
 namespace OCA\Cookbook\tests\Unit\Service;
 
+use OCA\Cookbook\Exception\InvalidIdException;
+use OCA\Cookbook\Helper\IdValidator;
 use OCA\Cookbook\Helper\Ingredient\AisleClassifier;
 use OCA\Cookbook\Helper\Ingredient\IngredientMerger;
 use OCA\Cookbook\Helper\Ingredient\IngredientParser;
@@ -13,6 +15,7 @@ use OCA\Cookbook\Helper\RecipeYieldHelper;
 use OCA\Cookbook\Service\CookbookDataService;
 use OCA\Cookbook\Service\MealPlanService;
 use OCA\Cookbook\Service\ShoppingListService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ShoppingListServiceTest extends TestCase {
@@ -157,6 +160,74 @@ class ShoppingListServiceTest extends TestCase {
 
 	public function testMissingListThrows(): void {
 		$this->expectException(\InvalidArgumentException::class);
-		$this->sut->getList('does-not-exist');
+		$this->sut->getList('aaaaaaaaaaaaaaaa');
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function dpInvalidIds(): array {
+		return [
+			'path traversal' => ['../x'],
+			'slash' => ['a/b'],
+			'empty' => [''],
+			'overlong' => [str_repeat('a', 32)],
+			'not hex' => ['zzzzzzzzzzzzzzzz'],
+			'newline' => ["0123456789abcdef\n"],
+		];
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testGetListRejectsInvalidIds(string $id): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->getList($id);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testDeleteListRejectsInvalidIds(string $id): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->deleteList($id);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testExportRejectsInvalidIds(string $id): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->exportAsText($id);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testUpdateItemRejectsInvalidItemIds(string $itemId): void {
+		$list = $this->sut->createList('Test');
+
+		$this->expectException(InvalidIdException::class);
+		$this->sut->updateItem($list['id'], $itemId, ['checked' => true]);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testDeleteItemRejectsInvalidItemIds(string $itemId): void {
+		$list = $this->sut->createList('Test');
+
+		$this->expectException(InvalidIdException::class);
+		$this->sut->deleteItem($list['id'], $itemId);
+	}
+
+	#[DataProvider('dpInvalidIds')]
+	public function testMoveItemRejectsInvalidItemIds(string $itemId): void {
+		$list = $this->sut->createList('Test');
+
+		$this->expectException(InvalidIdException::class);
+		$this->sut->moveItemToAisle($list['id'], $itemId, AisleClassifier::AISLE_FROZEN);
+	}
+
+	public function testItemOperationRejectsInvalidListId(): void {
+		$this->expectException(InvalidIdException::class);
+		$this->sut->updateItem('../x', 'aaaaaaaaaaaaaaaa', ['checked' => true]);
+	}
+
+	public function testClientSuppliedInvalidItemIdIsRegenerated(): void {
+		$list = $this->sut->createList('Test', [['text' => '2 onions', 'id' => '../x']]);
+
+		$this->assertNotSame('../x', $list['items'][0]['id']);
+		$this->assertMatchesRegularExpression(IdValidator::PATTERN, $list['items'][0]['id']);
 	}
 }

@@ -6,6 +6,7 @@
 
 namespace OCA\Cookbook\Controller;
 
+use OCA\Cookbook\Exception\InvalidIdException;
 use OCA\Cookbook\Helper\Ingredient\AisleClassifier;
 use OCA\Cookbook\Helper\RestParameterParser;
 use OCA\Cookbook\Service\ShoppingListService;
@@ -15,6 +16,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\AppFramework\Http\Response;
 use OCP\IRequest;
 
 class ShoppingListApiController extends ApiController {
@@ -81,6 +83,8 @@ class ShoppingListApiController extends ApiController {
 	public function show(string $id): JSONResponse {
 		try {
 			return new JSONResponse($this->service->getList($id), Http::STATUS_OK);
+		} catch (InvalidIdException $e) {
+			return new JSONResponse(['msg' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (\Throwable $e) {
 			return new JSONResponse(['msg' => $e->getMessage()], Http::STATUS_NOT_FOUND);
 		}
@@ -153,11 +157,17 @@ class ShoppingListApiController extends ApiController {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function export(string $id): DataDisplayResponse {
-		return new DataDisplayResponse(
-			$this->service->exportAsText($id),
-			Http::STATUS_OK,
-			['Content-Type' => 'text/plain; charset=utf-8']
-		);
+	public function export(string $id): Response {
+		try {
+			return new DataDisplayResponse(
+				$this->service->exportAsText($id),
+				Http::STATUS_OK,
+				['Content-Type' => 'text/plain; charset=utf-8']
+			);
+		} catch (InvalidIdException $e) {
+			return new JSONResponse(['msg' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		} catch (\Throwable $e) {
+			return new JSONResponse(['msg' => $e->getMessage()], Http::STATUS_NOT_FOUND);
+		}
 	}
 }
