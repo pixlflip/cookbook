@@ -103,6 +103,10 @@ class CalendarService {
 			throw new InvalidArgumentException('The selected calendar is not writable');
 		}
 
+		// getKey() is the id of the backing calendar (also for calendars shared
+		// with this user), see OCA\DAV\CalDAV\CalendarImpl::getKey().
+		$calendarId = (int)$calendar->getKey();
+
 		$entries = $this->mealPlan->getEntries($start, $end);
 		$state = $this->userConfig->getCalendarPublishState();
 		$slotTimes = $this->userConfig->getMealPlanSlotTimes();
@@ -134,13 +138,8 @@ class CalendarService {
 			}
 
 			try {
-				$objectExists = false;
-				$calendarId = null;
-				if ($existing !== null) {
-					$calendarId = $this->getCalendarId($calendarUri);
-					$objectExists = $calendarId !== null
-						&& $this->calDavBackend->getCalendarObject($calendarId, $objectUri) !== null;
-				}
+				$objectExists = $existing !== null
+					&& $this->calDavBackend->getCalendarObject($calendarId, $objectUri) !== null;
 
 				if ($objectExists) {
 					// OCP has no update method either. Keep the UID and object URI
@@ -156,6 +155,7 @@ class CalendarService {
 
 			$state[$entryId] = [
 				'calendarUri' => $calendarUri,
+				'calendarId' => (string)$calendarId,
 				'objectUri' => $objectUri,
 				'uid' => $uid,
 				'hash' => $hash,
@@ -206,18 +206,19 @@ class CalendarService {
 	}
 
 	private function getCalendarId(string $calendarUri): ?int {
-		$calendarInfo = $this->calDavBackend->getCalendarByUri($this->getPrincipalUri(), $calendarUri);
-		if ($calendarInfo === null) {
+		$calendar = $this->findCalendar($calendarUri);
+		if ($calendar === null) {
 			return null;
 		}
 
-		return (int)$calendarInfo['id'];
+		return (int)$calendar->getKey();
 	}
 
 	/**
 	 * @param array<string, mixed> $meta
 	 */
 	private function deleteEvent(array $meta): void {
+		// Only delete from calendars that are confirmed writable for this user.
 		$calendarId = $this->getCalendarId((string)$meta['calendarUri']);
 		if ($calendarId === null) {
 			return;

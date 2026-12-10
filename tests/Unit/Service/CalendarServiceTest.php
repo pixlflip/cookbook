@@ -29,6 +29,8 @@ class CalendarServiceTest extends TestCase {
 	private array $planEntries = [];
 	private CalendarService $sut;
 	private CalDavBackend $calDavBackend;
+	private string $calendarKey = '1';
+	private string $oldCalendarKey = '99';
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -45,14 +47,22 @@ class CalendarServiceTest extends TestCase {
 		$calendar->method('getUri')->willReturn('personal');
 		$calendar->method('getDisplayName')->willReturn('Personal');
 		$calendar->method('getDisplayColor')->willReturn('#00679e');
-		$calendar->method('getKey')->willReturn('1');
+		$calendar->method('getKey')->willReturnCallback(fn () => $this->calendarKey);
 		$calendar->method('getPermissions')->willReturn(Constants::PERMISSION_ALL);
 		$calendar->method('createFromString')->willReturnCallback(function (string $uri, string $ics): void {
 			$this->created[] = ['uri' => $uri, 'ics' => $ics];
 		});
 
+		$oldCalendar = $this->createMock(ICreateFromString::class);
+		$oldCalendar->method('getUri')->willReturn('old-calendar');
+		$oldCalendar->method('getKey')->willReturnCallback(fn () => $this->oldCalendarKey);
+		$oldCalendar->method('getPermissions')->willReturn(Constants::PERMISSION_ALL);
+		$oldCalendar->method('createFromString')->willReturnCallback(function (string $uri, string $ics): void {
+			$this->created[] = ['uri' => $uri, 'ics' => $ics];
+		});
+
 		$manager = $this->createMock(IManager::class);
-		$manager->method('getCalendarsForPrincipal')->willReturn([$calendar]);
+		$manager->method('getCalendarsForPrincipal')->willReturn([$calendar, $oldCalendar]);
 
 		$userConfig = $this->createMock(UserConfigHelper::class);
 		$userConfig->method('getCalendarPublishState')->willReturnCallback(fn () => $this->publishState);
@@ -64,7 +74,7 @@ class CalendarServiceTest extends TestCase {
 		$userConfig->method('getTimezone')->willReturn('UTC');
 
 		$this->calDavBackend = $this->createMock(CalDavBackend::class);
-		$this->calDavBackend->method('getCalendarByUri')->willReturn(['id' => 7]);
+		$this->calDavBackend->expects($this->never())->method('getCalendarByUri');
 		$this->calDavBackend->method('getCalendarObject')->willReturn(['id' => 1]);
 		$this->calDavBackend->method('deleteCalendarObject')->willReturnCallback(function (int $calendarId, string $objectUri): void {
 			$this->deleted[] = [$calendarId, $objectUri];
@@ -132,7 +142,7 @@ class CalendarServiceTest extends TestCase {
 		$result = $this->sut->publish('2026-12-14', '2026-12-20', 'personal');
 
 		$this->assertSame(1, $result['deleted']);
-		$this->assertSame([[7, 'cookbook-entry1.ics']], $this->deleted);
+		$this->assertSame([[1, 'cookbook-entry1.ics']], $this->deleted);
 		$this->assertArrayNotHasKey('entry1', $this->publishState);
 	}
 
@@ -150,7 +160,31 @@ class CalendarServiceTest extends TestCase {
 
 		$this->assertSame(1, $result['deleted']);
 		$this->assertSame(1, $result['created']);
-		$this->assertSame([[7, 'cookbook-entry1.ics']], $this->deleted);
+		$this->assertSame([[99, 'cookbook-entry1.ics']], $this->deleted);
 		$this->assertSame('personal', $this->publishState['entry1']['calendarUri']);
+	}
+
+	/**
+	 * A calendar shared with the user has the id of the *owner's* calendar as
+	 * its key. Updates and deletes must use that key, not a lookup by the
+	 * current user's principal (which would return null for shared calendars).
+	 */
+	public function testSharedCalendarUsesCalendarKeyForUpdateAndDelete(): void {
+		$this->calendarKey = '42';
+
+		$this->sut->publish('2026-12-14', '2026-12-20', 'personal');
+		$this->assertSame('42', $this->publishState['entry1']['calendarId']);
+
+		$this->planEntries[0]['name'] = 'Chili shared';
+		$updated = $this->sut->publish('2026-12-14', '2026-12-20', 'personal');
+
+		$this->assertSame(1, $updated['updated']);
+		$this->assertSame(42, $this->updated[0][0], 'update goes to the backing calendar id');
+
+		$this->planEntries = [];
+		$deleted = $this->sut->publish('2026-12-14', '2026-12-20', 'personal');
+
+		$this->assertSame(1, $deleted['deleted']);
+		$this->assertSame(42, $this->deleted[0][0], 'delete goes to the backing calendar id');
 	}
 }
