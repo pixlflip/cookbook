@@ -94,9 +94,13 @@ final class ZipHelper {
 			throw new ImportException($l->t('An entry of the archive is too large (%s bytes).', [$size]), step: 'import');
 		}
 
-		$content = $zip->getFromIndex($index);
+		// Cap the read itself: the size in the central directory is attacker controlled.
+		$content = $zip->getFromIndex($index, self::MAX_ENTRY_BYTES + 1);
 		if ($content === false) {
 			throw new ImportException($l->t('Could not read an entry from the archive.'), step: 'import');
+		}
+		if (strlen($content) > self::MAX_ENTRY_BYTES) {
+			throw new ImportException($l->t('An entry of the archive is too large.'), step: 'import');
 		}
 
 		$totalBytes += strlen($content);

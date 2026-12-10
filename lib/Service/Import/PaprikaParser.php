@@ -47,7 +47,7 @@ class PaprikaParser implements RecipeFileParserInterface {
 
 		try {
 			for ($i = 0; $i < min($zip->numFiles, 10); $i++) {
-				$content = $zip->getFromIndex($i);
+				$content = $zip->getFromIndex($i, 16);
 				if ($content !== false && str_starts_with($content, self::GZIP_MAGIC)) {
 					return true;
 				}
@@ -91,7 +91,8 @@ class PaprikaParser implements RecipeFileParserInterface {
 
 	private function parseEntry(string $raw): ?ParsedRecipe {
 		if (str_starts_with($raw, self::GZIP_MAGIC)) {
-			$raw = @gzdecode($raw);
+			// Bound the decompressed size to defeat gzip bombs.
+			$raw = @gzdecode($raw, ZipHelper::MAX_ENTRY_BYTES);
 			if ($raw === false) {
 				throw new ImportException($this->l->t('Cannot decompress an entry of the archive.'), step: 'import');
 			}
