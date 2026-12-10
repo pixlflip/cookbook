@@ -17,6 +17,9 @@ use OCA\Cookbook\Helper\Filter\Output\RecipeStubFilter;
 use OCA\Cookbook\Helper\RestParameterParser;
 use OCA\Cookbook\Helper\UrlRedactionHelper;
 use OCA\Cookbook\Service\DbCacheService;
+use OCA\Cookbook\Service\CollectionImportService;
+use OCA\Cookbook\Service\HtmlDownloadService;
+use OCA\Cookbook\Service\Import\ImportService;
 use OCA\Cookbook\Service\RecipeService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataDisplayResponse;
@@ -62,6 +65,9 @@ class RecipeImplementation {
 		LoggerInterface $logger,
 		private string $userId,
 		private UrlRedactionHelper $urlRedactionHelper,
+		private CollectionImportService $collectionImportService,
+		private HtmlDownloadService $htmlDownloadService,
+		private ImportService $importService,
 	) {
 		$this->request = $request;
 		$this->service = $recipeService;
@@ -295,13 +301,84 @@ class RecipeImplementation {
 			return new JSONResponse(['msg' => 'Field "url" must be a string'], Http::STATUS_BAD_REQUEST);
 		}
 
-		$data['url'] = str_replace(' ', '%20', trim($data['url']));
+		$result = $this->importOne($data['url']);
 
-		$redactedUrl = $this->urlRedactionHelper->redact($data['url']);
+		if ($result['status'] === 'imported') {
+			return new JSONResponse($result['recipe'], Http::STATUS_OK);
+		}
 
-		if (! $this->isDownloadUrlValid($data['url'])) {
+		return new JSONResponse(
+			array_filter([
+				'msg' => $result['msg'] ?? null,
+				'step' => $result['step'] ?? null,
+			], fn ($x) => $x !== null),
+			$result['code'] ?? Http::STATUS_BAD_REQUEST
+		);
+	}
+
+	/**
+	 * Import several URLs one after another.
+	 *
+	 * A failing URL is reported but never aborts the batch.
+	 */
+	public function importBulk() {
+		$this->dbCacheService->triggerCheck();
+
+		$data = $this->restParser->getParameters();
+		$urls = $data['urls'] ?? null;
+
+		if (!is_array($urls)) {
+			return new JSONResponse(['msg' => 'Field "urls" must be an array'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$maxUrls = 100;
+		if (count($urls) > $maxUrls) {
+			return new JSONResponse(['msg' => $this->l->t('At most %d URLs can be imported at once.', [$maxUrls])], Http::STATUS_BAD_REQUEST);
+		}
+
+		$results = [];
+		foreach ($urls as $url) {
+			if (!is_string($url) || trim($url) === '') {
+				$results[] = [
+					'url' => is_string($url) ? $url : '',
+					'status' => 'failed',
+					'msg' => $this->l->t('Invalid URL.'),
+				];
+				continue;
+			}
+
+			$trimmed = trim($url);
+			$result = $this->importOne($trimmed);
+
+			$entry = ['url' => $trimmed, 'status' => $result['status']];
+			if ($result['status'] === 'imported') {
+				$entry['recipe'] = $result['recipe'];
+			} else {
+				$entry['msg'] = $result['msg'] ?? '';
+				if (isset($result['step'])) {
+					$entry['step'] = $result['step'];
+				}
+			}
+
+			$results[] = $entry;
+		}
+
+		return new JSONResponse(['results' => $results]);
+	}
+
+	/**
+	 * Import a single URL and return a structured result.
+	 *
+	 * @return array{status: string, recipe?: array, msg?: string, step?: string, code?: int}
+	 */
+	private function importOne(string $url): array {
+		$url = str_replace(' ', '%20', trim($url));
+		$redactedUrl = $this->urlRedactionHelper->redact($url);
+
+		if (!$this->isDownloadUrlValid($url)) {
 			$this->logger->warning('Attempt to download recipe by user {user} from invalid URL: {url}', ['url' => $redactedUrl, 'user' => $this->userId]);
-			return new JSONResponse(['msg' => $this->l->t('The provided URL is not allowed.')], Http::STATUS_BAD_REQUEST);
+
+			return ['status' => 'failed', 'msg' => $this->l->t('The provided URL is not allowed.'), 'code' => Http::STATUS_BAD_REQUEST];
 		}
 
 		$this->logger->info('Starting recipe import from {url}', ['url' => $redactedUrl]);
@@ -310,21 +387,22 @@ class RecipeImplementation {
 		ini_set('zend.exception_ignore_args', '1');
 
 		try {
-			$recipe_file = $this->service->downloadRecipe($data['url']);
+			$recipe_file = $this->service->downloadRecipe($url);
 			$recipe_json = $this->service->parseRecipeFile($recipe_file);
-
 		} catch (RecipeExistsException $ex) {
-			return new JSONResponse(['msg' => $ex->getMessage()], Http::STATUS_CONFLICT);
+			return ['status' => 'duplicate', 'msg' => $ex->getMessage(), 'code' => Http::STATUS_CONFLICT];
 		} catch (ImportException $e) {
 			$this->logger->warning('Import of {url} failed at step "{step}": {reason}', [
 				'url' => $redactedUrl, 'step' => $e->getStep(), 'reason' => $e->getMessage(), 'exception' => $e,
 			]);
-			return new JSONResponse(['msg' => $e->getMessage(), 'step' => $e->getStep()], Http::STATUS_BAD_REQUEST);
+
+			return ['status' => 'failed', 'msg' => $e->getMessage(), 'step' => $e->getStep(), 'code' => Http::STATUS_BAD_REQUEST];
 		} catch (\Exception $e) {
 			$this->logger->error('Unexpected error during import of {url}: {reason}', [
 				'url' => $redactedUrl, 'reason' => $e->getMessage(), 'exception' => $e,
 			]);
-			return new JSONResponse(['msg' => $this->l->t('An unexpected error occurred during import.')], Http::STATUS_BAD_REQUEST);
+
+			return ['status' => 'failed', 'msg' => $this->l->t('An unexpected error occurred during import.'), 'code' => Http::STATUS_BAD_REQUEST];
 		}
 
 		try {
@@ -337,16 +415,85 @@ class RecipeImplementation {
 			}
 
 			if ($e instanceof InvalidJSONFileException) {
-				return new JSONResponse(['msg' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+				return ['status' => 'failed', 'msg' => $e->getMessage(), 'code' => Http::STATUS_BAD_REQUEST];
 			}
 
 			$this->logger->error('Unexpected error while caching imported recipe from {url}: {reason}', [
 				'url' => $redactedUrl, 'reason' => $e->getMessage(), 'exception' => $e,
 			]);
+
+			return ['status' => 'failed', 'msg' => $this->l->t('An unexpected error occurred during import.'), 'code' => Http::STATUS_BAD_REQUEST];
+		}
+
+		return ['status' => 'imported', 'recipe' => $recipe_json];
+	}
+
+	/**
+	 * Extract recipe links from a collection page.
+	 */
+	public function collection() {
+		$data = $this->restParser->getParameters();
+		$url = $data['url'] ?? null;
+
+		if (!is_string($url) || trim($url) === '') {
+			return new JSONResponse(['msg' => 'Field "url" is required'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$url = trim($url);
+
+		if (!$this->isDownloadUrlValid($url)) {
+			return new JSONResponse(['msg' => $this->l->t('The provided URL is not allowed.')], Http::STATUS_BAD_REQUEST);
+		}
+
+		try {
+			$this->htmlDownloadService->downloadRecipe($url);
+			$dom = $this->htmlDownloadService->getDom();
+
+			if ($dom === null) {
+				throw new ImportException($this->l->t('Could not parse the collection page.'), step: 'download');
+			}
+
+			$links = $this->collectionImportService->extractRecipeLinks($dom, $url);
+		} catch (ImportException $e) {
+			return new JSONResponse(['msg' => $e->getMessage(), 'step' => $e->getStep()], Http::STATUS_BAD_REQUEST);
+		} catch (\Throwable $e) {
+			$this->logger->error('Collection import failed: {reason}', ['reason' => $e->getMessage(), 'exception' => $e]);
+
 			return new JSONResponse(['msg' => $this->l->t('An unexpected error occurred during import.')], Http::STATUS_BAD_REQUEST);
 		}
 
-		return new JSONResponse($recipe_json, Http::STATUS_OK);
+		return new JSONResponse(['links' => $links]);
+	}
+
+	/**
+	 * Import every recipe of an uploaded file (whole collection).
+	 */
+	public function importFile() {
+		$file = $this->request->getUploadedFile('file');
+
+		if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+			return new JSONResponse(['msg' => $this->l->t('No file was uploaded.')], Http::STATUS_BAD_REQUEST);
+		}
+
+		$maxSize = 100 * 1024 * 1024;
+		if (($file['size'] ?? 0) > $maxSize) {
+			return new JSONResponse(['msg' => $this->l->t('The import file is too large.')], Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
+		}
+
+		$duplicateMode = (string)$this->request->getParam('duplicateMode', 'skip');
+
+		try {
+			$summary = $this->importService->importFile(
+				(string)$file['tmp_name'],
+				(string)$file['name'],
+				(string)($file['type'] ?? ''),
+				$duplicateMode === 'copy',
+			);
+		} catch (ImportException $e) {
+			return new JSONResponse(['msg' => $e->getMessage(), 'step' => $e->getStep()], Http::STATUS_BAD_REQUEST);
+		}
+
+		return new JSONResponse($summary->toArray());
 	}
 
 	/**

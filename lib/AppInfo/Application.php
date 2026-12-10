@@ -7,6 +7,8 @@
 namespace OCA\Cookbook\AppInfo;
 
 use OCA\Cookbook\Search\Provider;
+use OCA\Cookbook\Service\Import\RecipeServiceSink;
+use OCA\Cookbook\Service\Import\RecipeSinkInterface;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -24,6 +26,7 @@ class Application extends App implements IBootstrap {
 		$context->registerSearchProvider(Provider::class);
 		$context->registerCapability(PublicCapabilities::class);
 		$context->registerCapability(Capabilities::class);
+		$context->registerServiceAlias(RecipeSinkInterface::class, RecipeServiceSink::class);
 	}
 
 	#[\Override]
