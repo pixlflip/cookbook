@@ -50,9 +50,9 @@ class ExtractImageUrlFilter extends AbstractJSONFilter {
 		}
 
 		// We have an array of images or an object
-		if (isset($json['image']['url'])) {
+		if (isset($json['image']['url']) || isset($json['image']['contentUrl'])) {
 			// We have a single object. Use it.
-			$json['image'] = $json['image']['url'];
+			$json['image'] = $json['image']['url'] ?? $json['image']['contentUrl'];
 
 			return true;
 		}
@@ -63,23 +63,31 @@ class ExtractImageUrlFilter extends AbstractJSONFilter {
 			return true;
 		}
 
-		// We have an array of images. Extract the URLs
-		$images = array_map(function ($x) {
-			if (is_string($x)) {
-				return $x;
+		// We have an array of images. Extract the URLs together with optional dimensions
+		$images = [];
+		foreach ($json['image'] as $entry) {
+			if (is_string($entry)) {
+				$images[] = ['url' => $entry, 'area' => null];
+				continue;
 			}
 
-			if (is_array($x) && isset($x['url']) && $x['url'] && is_string($x['url'])) {
-				return $x['url'];
-			}
+			if (is_array($entry)) {
+				$url = $entry['url'] ?? $entry['contentUrl'] ?? null;
+				if (!is_string($url) || $url === '') {
+					continue;
+				}
 
-			return null;
-		}, $json['image']);
-		$images = array_filter($images);
+				$area = null;
+				if (isset($entry['width'], $entry['height']) && is_numeric($entry['width']) && is_numeric($entry['height'])) {
+					$area = (int)$entry['width'] * (int)$entry['height'];
+				}
+
+				$images[] = ['url' => $url, 'area' => $area];
+			}
+		}
 
 		if (count($images) === 1) {
-			reset($images);
-			$json['image'] = current($images);
+			$json['image'] = $images[0]['url'];
 
 			return true;
 		}
@@ -91,17 +99,26 @@ class ExtractImageUrlFilter extends AbstractJSONFilter {
 			return true;
 		}
 
+		// Prefer explicit dimensions when the publisher provides them.
+		$withArea = array_filter($images, fn ($x) => $x['area'] !== null);
+		if ($withArea !== []) {
+			usort($withArea, fn ($a, $b) => $b['area'] <=> $a['area']);
+			$json['image'] = $withArea[0]['url'];
+
+			return true;
+		}
+
 		$maxSum = -1;
 		$changed = false;
 
 		foreach ($images as $img) {
-			$regex = preg_match_all('/\d+/', $img, $matches);
+			$regex = preg_match_all('/\d+/', $img['url'], $matches);
 
 			if ($regex !== false && $regex > 0) {
 				$sum = array_sum(array_map(fn ($x) => ((int)$x), $matches[0]));
 
 				if ($sum > $maxSum) {
-					$json['image'] = $img;
+					$json['image'] = $img['url'];
 					$maxSum = $sum;
 					$changed = true;
 				}
@@ -111,8 +128,7 @@ class ExtractImageUrlFilter extends AbstractJSONFilter {
 		if (!$changed) {
 			$this->logger->info($this->l->t('Heuristics failed for image extraction of recipe %s.', [$json['name']]));
 
-			reset($images);
-			$json['image'] = current($images);
+			$json['image'] = $images[0]['url'];
 		}
 
 		return true;

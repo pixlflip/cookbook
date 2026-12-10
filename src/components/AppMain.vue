@@ -32,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
         <!-- <dialogs-wrapper></dialogs-wrapper> -->
         <!-- TODO: Add settings dialog -->
         <SettingsDialog />
+        <ImportDialog />
     </NcContent>
 </template>
 
@@ -44,6 +45,7 @@ import AppControls from 'cookbook/components/AppControls/AppControls.vue';
 import { emit, subscribe, unsubscribe } from '@nextcloud/event-bus';
 import AppNavi from './AppNavi.vue';
 import SettingsDialog from './Modals/SettingsDialog.vue';
+import ImportDialog from './Modals/ImportDialog.vue';
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile';
 import { useCookbookDialogs } from 'cookbook/composables/useCookbookDialogs';
 

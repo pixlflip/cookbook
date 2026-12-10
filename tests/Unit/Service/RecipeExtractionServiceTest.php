@@ -9,6 +9,7 @@ namespace OCA\Cookbook\tests\Unit\Service;
 use OCA\Cookbook\Exception\HtmlParsingException;
 use OCA\Cookbook\Helper\HTMLParser\HttpJsonLdParser;
 use OCA\Cookbook\Helper\HTMLParser\HttpMicrodataParser;
+use OCA\Cookbook\Helper\HTMLParser\HttpRecipePluginParser;
 use OCA\Cookbook\Service\RecipeExtractionService;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -30,46 +31,45 @@ class RecipeExtractionServiceTest extends TestCase {
 	/**
 	 * @dataProvider dataProvider
 	 * @param bool $jsonSuccess
+	 * @param bool $pluginSuccess
 	 * @param bool $microdataSuccess
 	 * @param bool $exceptionExpected
 	 */
-	public function testParsingDelegation($jsonSuccess, $microdataSuccess, $exceptionExpected): void {
+	public function testParsingDelegation($jsonSuccess, $pluginSuccess, $microdataSuccess, $exceptionExpected): void {
 		/** @var HttpJsonLdParser|MockObject $jsonParser */
 		$jsonParser = $this->createMock(HttpJsonLdParser::class);
+		/** @var HttpRecipePluginParser|MockObject $pluginParser */
+		$pluginParser = $this->createMock(HttpRecipePluginParser::class);
 		/** @var HttpMicrodataParser|MockObject $microdataParser */
 		$microdataParser = $this->createMock(HttpMicrodataParser::class);
 
 		$document = $this->createStub(\DOMDocument::class);
 		$expectedObject = [new \stdClass()];
 
-		if ($jsonSuccess) {
-			$jsonParser->expects($this->once())
-				->method('parse')
-				->with($document)
-				->willReturn($expectedObject);
+		$results = [$jsonSuccess, $pluginSuccess, $microdataSuccess];
+		$parsers = [$jsonParser, $pluginParser, $microdataParser];
 
-			$microdataParser->expects($this->never())->method('parse');
-		} else {
-			$jsonParser->expects($this->once())
-				->method('parse')
-				->with($document)
-				->willThrowException(new HtmlParsingException());
+		$reached = false;
+		foreach ($parsers as $i => $parser) {
+			if ($reached) {
+				$parser->expects($this->never())->method('parse');
+				continue;
+			}
 
-			if ($microdataSuccess) {
-				$microdataParser->expects($this->once())
-					->method('parse')
-					->with($document)
-					->willReturn($expectedObject);
+			$invocation = $parser->expects($this->once())
+				->method('parse')
+				->with($document);
+
+			if ($results[$i]) {
+				$invocation->willReturn($expectedObject);
+				$reached = true;
 			} else {
-				$microdataParser->expects($this->once())
-					->method('parse')
-					->with($document)
-					->willThrowException(new HtmlParsingException());
+				$invocation->willThrowException(new HtmlParsingException());
 			}
 		}
 
 		$logger = $this->createStub(LoggerInterface::class);
-		$sut = new RecipeExtractionService($jsonParser, $microdataParser, $this->l, $logger);
+		$sut = new RecipeExtractionService($jsonParser, $pluginParser, $microdataParser, $this->l, $logger);
 
 		try {
 			$ret = $sut->parse($document);
@@ -82,9 +82,10 @@ class RecipeExtractionServiceTest extends TestCase {
 
 	public static function dataProvider() {
 		return [
-			[true, false, false],
-			[false, true, false],
-			[false, false, true],
+			'json wins' => [true, false, false, false],
+			'plugin fallback' => [false, true, false, false],
+			'microdata fallback' => [false, false, true, false],
+			'all fail' => [false, false, false, true],
 		];
 	}
 }

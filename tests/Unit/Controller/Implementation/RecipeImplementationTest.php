@@ -18,6 +18,9 @@ use OCA\Cookbook\Helper\Filter\Output\RecipeStubFilter;
 use OCA\Cookbook\Helper\RestParameterParser;
 use OCA\Cookbook\Helper\UrlRedactionHelper;
 use OCA\Cookbook\Service\DbCacheService;
+use OCA\Cookbook\Service\CollectionImportService;
+use OCA\Cookbook\Service\HtmlDownloadService;
+use OCA\Cookbook\Service\Import\ImportService;
 use OCA\Cookbook\Service\RecipeService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\IOutput;
@@ -95,6 +98,9 @@ class RecipeImplementationTest extends TestCase {
 			$this->logger,
 			'testuser',
 			new UrlRedactionHelper(),
+			$this->createStub(CollectionImportService::class),
+			$this->createStub(HtmlDownloadService::class),
+			$this->createStub(ImportService::class),
 		);
 	}
 

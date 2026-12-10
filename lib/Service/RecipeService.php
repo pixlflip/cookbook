@@ -187,10 +187,11 @@ class RecipeService {
 	/**
 	 * @param array $json
 	 * @param ?string $importedHtml The HTML file as downloaded if the recipe was imported
+	 * @param ?string $imageData Raw image data to store instead of downloading the image URL
 	 *
 	 * @return File
 	 */
-	public function addRecipe($json, $importedHtml = null) {
+	public function addRecipe($json, $importedHtml = null, ?string $imageData = null) {
 		if (!$json || !isset($json['name']) || !$json['name']) {
 			throw new NoRecipeNameGivenException($this->il10n->t('No recipe name was given. A unique name is required to store the recipe.'));
 		}
@@ -265,42 +266,44 @@ class RecipeService {
 		}
 
 		// Download image and generate thumbnail
-		$full_image_data = null;
+		$full_image_data = $imageData;
 
-		if (isset($json['image']) && $json['image']) {
-			if ($recipeIsNew || !isset($oldJson['image']) || !$oldJson['image'] || $json['image'] !== $oldJson['image']) {
-				if (strpos($json['image'], 'http') === 0) {
-					// The image is a URL
-					$json['image'] = str_replace(' ', '%20', $json['image']);
-					try {
-						$full_image_data = $this->downloadImage($json['image']);
-					} catch (Exception $ex) {
-						// SECURITY: do not fall back to an unguarded fetch here.
-						// downloadImage() deliberately blocks local/internal addresses
-						// (SSRF protection via allow_local_address => false and
-						// LocalServerException). Falling back to file_get_contents()
-						// would re-issue the very request that protection just rejected,
-						// letting a recipe's "image" URL reach localhost / link-local /
-						// cloud-metadata endpoints. Fail closed and skip the image.
-						$this->logger->warning('Failed to download recipe image from URL; skipping image.', ['exception' => $ex]);
-						$full_image_data = null;
-					}
+		if ($full_image_data === null) {
+			if (isset($json['image']) && $json['image']) {
+				if ($recipeIsNew || !isset($oldJson['image']) || !$oldJson['image'] || $json['image'] !== $oldJson['image']) {
+					if (strpos($json['image'], 'http') === 0) {
+						// The image is a URL
+						$json['image'] = str_replace(' ', '%20', $json['image']);
+						try {
+							$full_image_data = $this->downloadImage($json['image']);
+						} catch (Exception $ex) {
+							// SECURITY: do not fall back to an unguarded fetch here.
+							// downloadImage() deliberately blocks local/internal addresses
+							// (SSRF protection via allow_local_address => false and
+							// LocalServerException). Falling back to file_get_contents()
+							// would re-issue the very request that protection just rejected,
+							// letting a recipe's "image" URL reach localhost / link-local /
+							// cloud-metadata endpoints. Fail closed and skip the image.
+							$this->logger->warning('Failed to download recipe image from URL; skipping image.', ['exception' => $ex]);
+							$full_image_data = null;
+						}
 
-				} else {
-					// The image is a local path
-					try {
-						/** @var File $full_image_file */
-						$full_image_file = $this->userFolder->get($json['image']);
-						$full_image_data = $full_image_file->getContent();
-					} catch (NotFoundException $e) {
-						$full_image_data = null;
+					} else {
+						// The image is a local path
+						try {
+							/** @var File $full_image_file */
+							$full_image_file = $this->userFolder->get($json['image']);
+							$full_image_data = $full_image_file->getContent();
+						} catch (NotFoundException $e) {
+							$full_image_data = null;
+						}
 					}
 				}
-			}
 
-		} else {
-			// The image field was empty, remove images in the recipe folder
-			$this->imageService->dropImage($recipe_folder);
+			} else {
+				// The image field was empty, remove images in the recipe folder
+				$this->imageService->dropImage($recipe_folder);
+			}
 		}
 
 		if ($full_image_data) {

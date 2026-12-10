@@ -103,6 +103,27 @@ class RecipeApiController extends ApiController {
 		return $this->impl->import();
 	}
 
+	#[NoCSRFRequired]
+	#[NoAdminRequired]
+	#[CORS]
+	public function importBulk() {
+		return $this->impl->importBulk();
+	}
+
+	#[NoCSRFRequired]
+	#[NoAdminRequired]
+	#[CORS]
+	public function collection() {
+		return $this->impl->collection();
+	}
+
+	#[NoCSRFRequired]
+	#[NoAdminRequired]
+	#[CORS]
+	public function importFile() {
+		return $this->impl->importFile();
+	}
+
 	/**
 	 * @param string $query
 	 * @return JSONResponse

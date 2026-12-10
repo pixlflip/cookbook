@@ -92,6 +92,15 @@ class FixInstructionsFilter extends AbstractJSONFilter {
 					continue;
 				}
 
+				if (is_array($value) && !$this->jsonService->isSchemaObject($value, null, false)) {
+					// A plain (nested) list of strings
+					$instructions[$key] = array_values(array_filter(array_map(
+						fn ($x) => is_string($x) ? $x : null,
+						$value
+					), fn ($x) => $x !== null));
+					continue;
+				}
+
 				if ($this->jsonService->isSchemaObject($value, 'ItemList', false)) {
 					$instructions[$key] = $this->flattenItemList($value);
 					continue;
@@ -141,7 +150,14 @@ class FixInstructionsFilter extends AbstractJSONFilter {
 	 * @return array<string> The list of instructions
 	 */
 	private function flattenItemList(array $list): array {
-		$elements = $list['itemListElement'];
+		$elements = $list['itemListElement'] ?? $list['steps'] ?? $list['item'] ?? [];
+		if (!is_array($elements)) {
+			$elements = [$elements];
+		}
+		if (isset($elements['@type']) || isset($elements['text'])) {
+			// A single element rather than a list
+			$elements = [$elements];
+		}
 
 		$newElements = [];
 		foreach ($elements as $key => $element) {
@@ -152,12 +168,17 @@ class FixInstructionsFilter extends AbstractJSONFilter {
 
 			if ($this->jsonService->isSchemaObject($element, 'ListItem', false)) {
 				$newKey = $element['position'] ?? $key;
-				$newElements[$newKey] = $this->parseListItem($element['item']);
+				$newElements[$newKey] = $this->parseListItem($element['item'] ?? '');
 				continue;
 			}
 
 			if ($this->jsonService->isSchemaObject($element, 'HowToStep', false)) {
 				$newElements[$key] = [$this->extractHowToStep($element)];
+				continue;
+			}
+
+			if ($this->jsonService->isSchemaObject($element, 'HowToSection', false)) {
+				$newElements[$key] = $this->flattenHowToSection($element);
 				continue;
 			}
 
@@ -189,20 +210,32 @@ class FixInstructionsFilter extends AbstractJSONFilter {
 	}
 
 	private function parseStringUsingHtmlEntities(array $json): ?array {
-		$count = preg_match_all('/<(p|li)>(.*?)<\/\1>/', $json[self::INSTRUCTIONS], $matches);
+		$raw = html_entity_decode((string)$json[self::INSTRUCTIONS], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+		$count = preg_match_all('/<(p|li)\b[^>]*>(.*?)<\/\1>/is', $raw, $matches);
 
 		if ($count === 0) {
+			if (str_contains($raw, '<')) {
+				// Some other HTML markup: fall back to stripping all tags
+				$pieces = preg_split('/[\n\r]+|<br\s*\/?>|<\/p>|<\/li>|<\/div>/i', $raw);
+				$instructions = array_map(fn ($x) => $this->textCleaner->cleanUp(strip_tags($x)), $pieces);
+				$instructions = array_filter($instructions);
+
+				return count($instructions) > 0 ? array_values($instructions) : null;
+			}
+
 			$this->logger->debug($this->l->t('Did not find any p or li entries in the raw string of the instructions.'));
+
 			return null;
 		}
 
-		$instructions = array_map(fn ($x) => ($this->textCleaner->cleanUp($x)), $matches[2]);
+		$instructions = array_map(fn ($x) => ($this->textCleaner->cleanUp(strip_tags($x))), $matches[2]);
 		$instructions = array_filter($instructions);
 
 		if (count($instructions) === 0) {
 			return null;
 		} else {
-			return $instructions;
+			return array_values($instructions);
 		}
 	}
 
@@ -227,10 +260,16 @@ class FixInstructionsFilter extends AbstractJSONFilter {
 	}
 
 	private function extractHowToStep($item) {
-		if (is_array($item['text'])) {
-			return implode(', ', array_filter($item['text'], 'is_string'));
+		$text = $item['text'] ?? $item['name'] ?? null;
+
+		if ($text === null) {
+			return '';
 		}
 
-		return $item['text'];
+		if (is_array($text)) {
+			return implode(', ', array_filter($text, 'is_string'));
+		}
+
+		return (string)$text;
 	}
 }

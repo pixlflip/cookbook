@@ -16,6 +16,23 @@ use Psr\Log\LoggerInterface;
  * @author Christian Wolf
  */
 class HttpJsonLdParser extends AbstractHtmlParser {
+	/** Maximum nesting depth when searching a JSON-LD document for a recipe. */
+	private const MAX_DEPTH = 10;
+
+	/**
+	 * Keys that commonly wrap the actual content in JSON-LD documents.
+	 * They are searched recursively for a recipe object.
+	 */
+	private const CONTAINER_KEYS = [
+		'mainEntity',
+		'mainEntityOfPage',
+		'itemListElement',
+		'hasPart',
+		'item',
+		'@reverse',
+		'about',
+	];
+
 	/**
 	 * @var JsonService
 	 */
@@ -45,118 +62,159 @@ class HttpJsonLdParser extends AbstractHtmlParser {
 				continue;
 			}
 
-			try {
-				return $this->parseJsonLdElement($json_ld_element);
-			} catch (HtmlParsingException $ex) {
-				$this->logger->debug('JSON-LD element did not contain a valid recipe: {reason}', [
-					'reason' => $ex->getMessage(),
-				]);
+			$json = $this->decodeJson($json_ld_element->nodeValue);
+			if ($json === null) {
+				continue;
 			}
+
+			$recipe = $this->findRecipe($json);
+			if ($recipe === null) {
+				continue;
+			}
+
+			// Resolve image references that point into a @graph structure.
+			$graph = $this->collectGraphNodes($json);
+			if ($graph !== []) {
+				$recipe = $this->resolveImageReference($recipe, $graph);
+			}
+
+			// Inherit the context of the enclosing document if the recipe has none.
+			if (!isset($recipe['@context']) && isset($json['@context'])) {
+				$recipe['@context'] = $json['@context'];
+			}
+
+			return $recipe;
 		}
 
 		throw new HtmlParsingException($this->l->t('Could not find recipe in HTML code.'));
 	}
 
 	/**
-	 * Parse a JSON+LD element in the DOM tree for a recipe
+	 * Decode a raw JSON-LD string.
 	 *
-	 * @param \DOMNode $node The node to parse
-	 * @throws HtmlParsingException The node does not contain a valid recipe
-	 * @return array The recipe as an associate array
+	 * Tries the raw string first (correct JSON), then an entity-decoded variant,
+	 * and as a last resort collapses whitespace like the historical parser did.
 	 */
-	private function parseJsonLdElement(\DOMNode $node): array {
-		$string = $node->nodeValue;
+	private function decodeJson(string $raw): ?array {
+		$raw = trim($raw);
 
-		$this->fixRawJson($string);
-
-		$json = json_decode($string, true);
-
-		if ($json === null) {
-			$this->logger->debug('JSON-LD decode failed: {error}', ['error' => json_last_error_msg()]);
-			throw new HtmlParsingException($this->l->t('JSON cannot be decoded.'));
+		$collapsed = preg_replace('/\s+/', ' ', $raw);
+		if (!is_string($collapsed)) {
+			$collapsed = $raw;
 		}
 
-		if ($json === false || $json === true || !is_array($json)) {
-			throw new HtmlParsingException($this->l->t('No recipe was found.'));
-		}
+		$candidates = [
+			// Keep the historical behaviour: some sites emit raw newlines inside strings.
+			$collapsed,
+			$raw,
+			html_entity_decode($collapsed, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+			html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+		];
 
-		// Look through @graph field for recipe
-		$this->mapGraphField($json);
-
-		// Look for an array of recipes
-		$this->mapArray($json);
-
-		if ($this->jsonService->isSchemaObject($json, 'Recipe', true, false)) {
-			// Ensure the type of the object is never an array
-			$this->checkForArrayType($json);
-
-			// We found our recipe
-			return $json;
-		} else {
-			// Continue with other approaches
-		}
-
-		//
-		throw new HtmlParsingException($this->l->t('No recipe was found.'));
-	}
-
-	/**
-	 * Fix any JSON issues before trying to decode it
-	 *
-	 * @param string $rawJson The JSON string to check and fix
-	 */
-	private function fixRawJson(string &$rawJson): void {
-		$rawJson = $this->removeNewlinesInJson($rawJson);
-	}
-
-	/**
-	 * Fix newlines in raw JSON string
-	 *
-	 * Some recipes have newlines inside quotes, which is invalid JSON. Fix this before continuing.
-	 *
-	 * @param string $rawJson The original string
-	 * @return string The corrected JSON
-	 */
-	private function removeNewlinesInJson(string $rawJson): string {
-		$ret = preg_replace('/\s+/', ' ', $rawJson);
-		if (is_null($ret)) {
-			throw new HtmlParsingException($this->l->t('Cannot combine whitespace characters.'));
-		}
-		return $ret;
-	}
-
-	/**
-	 * Look for recipes in the JSON graph
-	 *
-	 * Some sites use the @graph property to define elements.
-	 * This is a quick workaround to extract the corresponding recipe.
-	 *
-	 * @todo This only extracts the very first recipe in the graph and only that.
-	 * It might be favorable to look further into the json objects.
-	 * This might especially be true when the recipe uses links to external JSON objects
-	 * (as specified by the standard).
-	 * Then, it might become necessary to parse ALL objects in the graph in order to extract e.g.
-	 * the instruction objects for a recipe.
-	 *
-	 * @param array $json The JSON object to check
-	 */
-	private function mapGraphField(array &$json) {
-		if (isset($json['@graph']) && is_array($json['@graph'])) {
-			// Sometimes the context is set once on the top level object for children to inherit
-			$parentSetsContext = isset($json['@context'])
-								 && $this->jsonService->isSchemaContext($json['@context']);
-
-			$tmp = $this->searchForRecipeInArray($json['@graph'], $parentSetsContext);
-
-			if ($tmp !== null) {
-				// If the child wants to inherit context from parent, copy it on down
-				if ($parentSetsContext && !isset($tmp['@context'])) {
-					$tmp['@context'] = $json['@context'];
-				}
-
-				$json = $this->resolveImageReference($tmp, $json['@graph']);
+		foreach ($candidates as $candidate) {
+			$decoded = json_decode($candidate, true);
+			if (is_array($decoded)) {
+				return $decoded;
 			}
 		}
+
+		$this->logger->debug('JSON-LD decode failed: {error}', ['error' => json_last_error_msg()]);
+
+		return null;
+	}
+
+	/**
+	 * Search a decoded JSON-LD structure for a recipe object.
+	 *
+	 * @param array $node The decoded JSON node
+	 * @param int $depth Current recursion depth
+	 * @return ?array The normalized recipe or null
+	 */
+	private function findRecipe(array $node, int $depth = 0): ?array {
+		if ($depth > self::MAX_DEPTH) {
+			return null;
+		}
+
+		if ($this->jsonService->isSchemaObject($node, 'Recipe', false, false)) {
+			return $this->normalizeRecipe($node);
+		}
+
+		// A @graph wrapping the actual entities.
+		if (isset($node['@graph']) && is_array($node['@graph'])) {
+			$found = $this->findRecipeInList($node['@graph'], $depth + 1);
+			if ($found !== null) {
+				return $found;
+			}
+		}
+
+		// An indexed array of objects.
+		if (array_is_list($node)) {
+			return $this->findRecipeInList($node, $depth + 1);
+		}
+
+		// Other common wrapper properties.
+		foreach (self::CONTAINER_KEYS as $key) {
+			if (!isset($node[$key])) {
+				continue;
+			}
+
+			$value = $node[$key];
+			if (is_array($value)) {
+				$found = $this->findRecipe($value, $depth + 1);
+				if ($found !== null) {
+					return $found;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	private function findRecipeInList(array $list, int $depth): ?array {
+		foreach ($list as $item) {
+			if (!is_array($item)) {
+				continue;
+			}
+
+			$found = $this->findRecipe($item, $depth);
+			if ($found !== null) {
+				return $found;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Normalize a recipe object so that downstream filters can rely on it.
+	 */
+	private function normalizeRecipe(array $recipe): array {
+		if (isset($recipe['@type']) && is_array($recipe['@type'])) {
+			// Keep the recipe type but drop unrelated types.
+			$recipe['@type'] = 'Recipe';
+		}
+
+		return $recipe;
+	}
+
+	/**
+	 * Collect all nodes of a @graph structure (recursively) for reference resolving.
+	 *
+	 * @return array<array>
+	 */
+	private function collectGraphNodes(array $node): array {
+		$nodes = [];
+
+		if (isset($node['@graph']) && is_array($node['@graph'])) {
+			foreach ($node['@graph'] as $entry) {
+				if (is_array($entry)) {
+					$nodes[] = $entry;
+					$nodes = array_merge($nodes, $this->collectGraphNodes($entry));
+				}
+			}
+		}
+
+		return $nodes;
 	}
 
 	/**
@@ -167,72 +225,19 @@ class HttpJsonLdParser extends AbstractHtmlParser {
 	 * @return array The recipe with the resolved image reference
 	 */
 	private function resolveImageReference(array $recipe, array $graph): array {
-		$id = $recipe['image']['@id'] ?? null;
+		$image = $recipe['image'] ?? null;
 
-		if (!is_string($id) || count($recipe['image']) !== 1) {
+		if (!is_array($image) || !isset($image['@id']) || !is_string($image['@id'])) {
 			return $recipe;
 		}
 
 		foreach ($graph as $node) {
-			if (is_array($node) && ($node['@id'] ?? null) === $id) {
+			if (is_array($node) && ($node['@id'] ?? null) === $image['@id']) {
 				$recipe['image'] = $node;
 				break;
 			}
 		}
 
 		return $recipe;
-	}
-
-	/**
-	 * Look for an array of recipes.
-	 *
-	 * Some sites return an array of JSON objects instead of a plain recipe object.
-	 * This functions checks for an indexed array and searches in it for recipes.
-	 *
-	 * When an array of recipes is found, the first found recipe will be used and written over the
-	 * input parameter.
-	 * @param array $json The JSON object to inspect
-	 */
-	private function mapArray(array &$json) {
-		if (isset($json[0])) {
-			$tmp = $this->searchForRecipeInArray($json);
-
-			if ($tmp !== null) {
-				$json = $tmp;
-			}
-		}
-	}
-
-	/**
-	 * Search for a recipe object in an array
-	 * @param array $arr The array to search
-	 * @param bool $haveSchemaContext Whether Schema context is given, so child needn't set it
-	 * @return array|NULL The found recipe or null if no recipe was found in the array
-	 */
-	private function searchForRecipeInArray(array $arr, bool $haveSchemaContext = false): ?array {
-		// Iterate through all objects in the array ...
-		foreach ($arr as $item) {
-			// ... looking for a recipe
-			if ($this->jsonService->isSchemaObject($item, 'Recipe', !$haveSchemaContext, false)) {
-				// We found a recipe in the array, use it
-				return $item;
-			}
-		}
-
-		// No recipe was found
-		return null;
-	}
-
-	/**
-	 * Check if the JSON element is a schema.org object but malformed.
-	 *
-	 * This checks if the '@type' entry is an array and corrects that.
-	 *
-	 * @param array $json The JSON object to parse
-	 */
-	private function checkForArrayType(array &$json) {
-		if (is_array($json['@type'])) {
-			$json['@type'] = 'Recipe';
-		}
 	}
 }

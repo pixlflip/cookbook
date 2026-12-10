@@ -28,6 +28,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
             </NcActionInput>
 
             <NcAppNavigationItem
+                :name="t('cookbook', 'Import recipes')"
+                icon="icon-download"
+                @click="handleOpenImport"
+            />
+
+            <NcAppNavigationItem
                 :name="t('cookbook', 'All recipes')"
                 icon="icon-category-organization"
                 :to="'/'"
@@ -117,6 +123,7 @@ import helpers from 'cookbook/js/helper';
 import { showSimpleAlertModal } from 'cookbook/js/modals';
 
 import emitter from '../bus';
+import { SHOW_IMPORT_EVENT } from '../composables/useImportDialog';
 import { SHOW_SETTINGS_EVENT } from '../composables/useSettingsDialog';
 import { useLegacyStore } from '../store';
 import type { Recipe } from '../types/Recipe';
@@ -364,6 +371,10 @@ const getCategories = async () => {
 
 const handleOpenSettings = () => {
     emit(SHOW_SETTINGS_EVENT, null);
+};
+
+const handleOpenImport = () => {
+    emit(SHOW_IMPORT_EVENT, null);
 };
 
 // Watchers

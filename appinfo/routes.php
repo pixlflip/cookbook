@@ -47,6 +47,9 @@ return [
 		// APIv1 routes under /api/v1
 		['name' => 'recipe_api#image', 'url' => '/api/v1/recipes/{id}/image', 'verb' => 'GET', 'requirements' => ['id' => '\d+']],
 		['name' => 'recipe_api#import', 'url' => '/api/v1/import', 'verb' => 'POST'],
+		['name' => 'recipe_api#importBulk', 'url' => '/api/v1/import/bulk', 'verb' => 'POST'],
+		['name' => 'recipe_api#collection', 'url' => '/api/v1/import/collection', 'verb' => 'POST'],
+		['name' => 'recipe_api#importFile', 'url' => '/api/v1/import/file', 'verb' => 'POST'],
 		['name' => 'recipe_api#category', 'url' => '/api/v1/category/{category}', 'verb' => 'GET'],
 		['name' => 'recipe_api#tags', 'url' => '/api/v1/tags/{keywords}', 'verb' => 'GET'],
 		['name' => 'recipe_api#search', 'url' => '/api/v1/search/{query}', 'verb' => 'GET'],
