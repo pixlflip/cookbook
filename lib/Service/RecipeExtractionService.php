@@ -9,6 +9,7 @@ namespace OCA\Cookbook\Service;
 use OCA\Cookbook\Exception\HtmlParsingException;
 use OCA\Cookbook\Helper\HTMLParser\HttpJsonLdParser;
 use OCA\Cookbook\Helper\HTMLParser\HttpMicrodataParser;
+use OCA\Cookbook\Helper\HTMLParser\HttpRecipePluginParser;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -27,11 +28,12 @@ class RecipeExtractionService {
 
 	public function __construct(
 		HttpJsonLdParser $jsonParser,
+		HttpRecipePluginParser $pluginParser,
 		HttpMicrodataParser $microdataParser,
 		IL10N $l10n,
 		LoggerInterface $logger,
 	) {
-		$this->parsers = [$jsonParser, $microdataParser];
+		$this->parsers = [$jsonParser, $pluginParser, $microdataParser];
 		$this->l = $l10n;
 		$this->logger = $logger;
 	}
