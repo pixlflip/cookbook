@@ -388,6 +388,12 @@ class RecipeService {
 		$recipe_files = [];
 
 		foreach ($recipe_folders as $recipe_folder) {
+			// The hidden .cookbook folder holds meal plans, shopping lists and
+			// other app data. Its JSON files are not recipes.
+			if ($recipe_folder->getName() === CookbookDataService::DATA_FOLDER) {
+				continue;
+			}
+
 			$recipe_file = $this->getRecipeFileByFolderId($recipe_folder->getId());
 
 			if (!$recipe_file) {

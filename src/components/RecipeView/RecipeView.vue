@@ -113,6 +113,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
                                 </span>
                             </p>
                         </div>
+                        <NcButton
+                            class="meal-plan-button"
+                            @click="mealPlanOpen = true"
+                        >
+                            {{ t('cookbook', 'Add to meal plan') }}
+                        </NcButton>
                     </div>
                     <div class="times">
                         <RecipeTimer
@@ -355,6 +361,11 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
             </div>
         </div>
         <!-- RecipeView container -->
+        <AddToMealPlanDialog
+            :open="mealPlanOpen"
+            :recipe="legacyStore.recipe"
+            @close="mealPlanOpen = false"
+        />
     </div>
 </template>
 
@@ -383,6 +394,7 @@ import { parseDateTime } from '../../composables/dateTimeHandling';
 import type { Recipe } from '../../types/Recipe';
 import type { RecipeTimer as RecipeTimerValue } from '../../types/RecipeTimer';
 import LoadingIndicator from '../Utilities/LoadingIndicator.vue';
+import AddToMealPlanDialog from '../MealPlan/AddToMealPlanDialog.vue';
 import RecipeImages from './RecipeImages.vue';
 import RecipeIngredient from './RecipeIngredient.vue';
 import RecipeInstruction from './RecipeInstruction.vue';
@@ -403,6 +415,11 @@ const log = getCurrentInstance()?.proxy?.$log ?? console;
  * @type {import('vue').Ref<boolean>}
  */
 const isLoading = ref(false);
+/**
+ * Whether the "Add to meal plan" dialog is open.
+ * @type {import('vue').Ref<boolean>}
+ */
+const mealPlanOpen = ref(false);
 /**
  * @type {string}
  */

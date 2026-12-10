@@ -30,15 +30,21 @@
 	<stubs>
 		<file name="tests/stubs/oc.php" />
 	</stubs>
-	<issueHandlers>
-		<UndefinedDocblockClass>
-			<errorLevel type="suppress">
-				<!-- <referencedClass name="OC\AppFramework\OCS\BaseResponse"/> -->
-				<referencedClass name="Doctrine\DBAL\Schema\Schema" />
-				<referencedClass name="Doctrine\DBAL\Schema\SchemaException" />
-				<referencedClass name="Doctrine\DBAL\Driver\Statement" />
-				<referencedClass name="Doctrine\DBAL\Schema\Table" />
-			</errorLevel>
-		</UndefinedDocblockClass>
-	</issueHandlers>
+		<issueHandlers>
+			<UndefinedDocblockClass>
+				<errorLevel type="suppress">
+					<!-- <referencedClass name="OC\AppFramework\OCS\BaseResponse"/> -->
+					<referencedClass name="Doctrine\DBAL\Schema\Schema" />
+					<referencedClass name="Doctrine\DBAL\Schema\SchemaException" />
+					<referencedClass name="Doctrine\DBAL\Driver\Statement" />
+					<referencedClass name="Doctrine\DBAL\Schema\Table" />
+				</errorLevel>
+			</UndefinedDocblockClass>
+			<UndefinedClass>
+				<errorLevel type="suppress">
+					<!-- Provided by the dav app at runtime, not part of this app's dev dependencies. -->
+					<referencedClass name="OCA\DAV\CalDAV\CalDavBackend" />
+				</errorLevel>
+			</UndefinedClass>
+		</issueHandlers>
 </psalm>

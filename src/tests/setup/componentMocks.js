@@ -38,6 +38,7 @@ vi.mock('@nextcloud/dialogs', () => ({
     showSuccess: vi.fn(),
 }));
 vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: stub }));
+vi.mock('@nextcloud/vue/components/NcDialog', () => ({ default: stub }));
 vi.mock('@nextcloud/vue/components/NcActions', () => ({ default: stub }));
 vi.mock('@nextcloud/vue/components/NcActionButton', () => ({ default: stub }));
 
