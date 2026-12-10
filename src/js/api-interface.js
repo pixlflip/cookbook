@@ -9,6 +9,7 @@ import { generateUrl } from '@nextcloud/router';
 const instance = axios;
 
 const baseUrl = `${generateUrl('apps/cookbook')}/webapp`;
+const apiV1Url = `${generateUrl('apps/cookbook')}/api/v1`;
 
 const apiInterfaceConfig = {
     app: null,
@@ -88,6 +89,21 @@ function importRecipe(url) {
     return instance.post(`${baseUrl}/import`, `url=${url}`);
 }
 
+function importRecipesBulk(urls) {
+    return instance.post(`${apiV1Url}/import/bulk`, { urls });
+}
+
+function extractCollection(url) {
+    return instance.post(`${apiV1Url}/import/collection`, { url });
+}
+
+function importRecipesFile(file, duplicateMode = 'skip') {
+    const data = new FormData();
+    data.append('file', file);
+    data.append('duplicateMode', duplicateMode);
+    return instance.post(`${apiV1Url}/import/file`, data);
+}
+
 function getAllCategories() {
     return instance.get(`${baseUrl}/categories`);
 }
@@ -137,6 +153,9 @@ export default {
         update: updateRecipe,
         delete: deleteRecipe,
         import: importRecipe,
+        importBulk: importRecipesBulk,
+        collection: extractCollection,
+        importFile: importRecipesFile,
         reindex,
     },
     categories: {
