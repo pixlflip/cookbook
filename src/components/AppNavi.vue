@@ -53,6 +53,18 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
                 </template>
             </NcAppNavigationItem>
 
+            <NcAppNavigationItem
+                :name="t('cookbook', 'Meal plan')"
+                icon="icon-calendar-dark"
+                :to="'/mealplan'"
+            />
+
+            <NcAppNavigationItem
+                :name="t('cookbook', 'Shopping lists')"
+                icon="icon-category-office"
+                :to="'/shoppinglists'"
+            />
+
             <NcAppNavigationCaption
                 v-if="loading.categories || categories.length > 0"
                 :name="t('cookbook', 'Categories')"

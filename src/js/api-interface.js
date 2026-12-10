@@ -142,6 +142,111 @@ function reindex() {
     return instance.post(`${baseUrl}/reindex`);
 }
 
+// Meal plan
+function getMealPlan(params = {}) {
+    return instance.get(`${apiV1Url}/mealplan`, { params });
+}
+
+function createMealPlanEntry(entry) {
+    return instance.post(`${apiV1Url}/mealplan`, entry);
+}
+
+function updateMealPlanEntry(id, entry) {
+    return instance.put(
+        `${apiV1Url}/mealplan/${encodeURIComponent(id)}`,
+        entry,
+    );
+}
+
+function deleteMealPlanEntry(id) {
+    return instance.delete(`${apiV1Url}/mealplan/${encodeURIComponent(id)}`);
+}
+
+function getMealPlanSettings() {
+    return instance.get(`${apiV1Url}/mealplan/settings`);
+}
+
+function updateMealPlanSettings(settings) {
+    return instance.post(`${apiV1Url}/mealplan/settings`, settings);
+}
+
+// Shopping lists
+function getShoppingLists() {
+    return instance.get(`${apiV1Url}/shoppinglists`);
+}
+
+function getShoppingList(id) {
+    return instance.get(`${apiV1Url}/shoppinglists/${encodeURIComponent(id)}`);
+}
+
+function createShoppingList(data) {
+    return instance.post(`${apiV1Url}/shoppinglists`, data);
+}
+
+function updateShoppingList(id, data) {
+    return instance.put(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}`,
+        data,
+    );
+}
+
+function deleteShoppingList(id) {
+    return instance.delete(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}`,
+    );
+}
+
+function generateShoppingList(data) {
+    return instance.post(`${apiV1Url}/shoppinglists/generate`, data);
+}
+
+function addShoppingListItem(id, data) {
+    return instance.post(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}/items`,
+        data,
+    );
+}
+
+function updateShoppingListItem(id, itemId, data) {
+    return instance.put(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,
+        data,
+    );
+}
+
+function deleteShoppingListItem(id, itemId) {
+    return instance.delete(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,
+    );
+}
+
+function moveShoppingListItem(id, itemId, aisle) {
+    return instance.post(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}/aisle`,
+        { aisle },
+    );
+}
+
+function getShoppingListText(id) {
+    return instance.get(
+        `${apiV1Url}/shoppinglists/${encodeURIComponent(id)}/export`,
+        { responseType: 'text' },
+    );
+}
+
+function getAisles() {
+    return instance.get(`${apiV1Url}/shoppinglists/aisles`);
+}
+
+// Calendars
+function getCalendars() {
+    return instance.get(`${apiV1Url}/calendars`);
+}
+
+function publishMealPlan(data) {
+    return instance.post(`${apiV1Url}/calendars/publish`, data);
+}
+
 export default {
     recipes: {
         create: createNewRecipe,
@@ -157,6 +262,32 @@ export default {
         collection: extractCollection,
         importFile: importRecipesFile,
         reindex,
+    },
+    mealPlan: {
+        getAll: getMealPlan,
+        create: createMealPlanEntry,
+        update: updateMealPlanEntry,
+        delete: deleteMealPlanEntry,
+        getSettings: getMealPlanSettings,
+        updateSettings: updateMealPlanSettings,
+    },
+    shoppingLists: {
+        getAll: getShoppingLists,
+        get: getShoppingList,
+        create: createShoppingList,
+        update: updateShoppingList,
+        delete: deleteShoppingList,
+        generate: generateShoppingList,
+        addItem: addShoppingListItem,
+        updateItem: updateShoppingListItem,
+        deleteItem: deleteShoppingListItem,
+        moveItem: moveShoppingListItem,
+        text: getShoppingListText,
+        getAisles,
+    },
+    calendars: {
+        getAll: getCalendars,
+        publish: publishMealPlan,
     },
     categories: {
         getAll: getAllCategories,

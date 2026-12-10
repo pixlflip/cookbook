@@ -12,6 +12,9 @@ import { createRouter, createWebHashHistory, Router } from 'vue-router';
 
 import Index from '../components/AppIndex.vue';
 import NotFound from '../components/NotFound.vue';
+import MealPlanView from '../components/MealPlan/MealPlanView.vue';
+import ShoppingListDetail from '../components/ShoppingList/ShoppingListDetail.vue';
+import ShoppingListView from '../components/ShoppingList/ShoppingListView.vue';
 import RecipeView from '../components/RecipeView/RecipeView.vue';
 import RecipeEdit from '../components/RecipeEdit.vue';
 import Search from '../components/SearchResults.vue';
@@ -64,6 +67,19 @@ const routes = [
 	{ path: '/recipe/:id/clone', name: 'recipe-clone', component: RecipeEdit },
 	{ path: '/recipe/:id/edit', name: 'recipe-edit', component: RecipeEdit },
 	{ path: '/recipe/:id', name: 'recipe-view', component: RecipeView },
+
+	// Meal planner and shopping lists
+	{ path: '/mealplan', name: 'mealplan', component: MealPlanView },
+	{
+		path: '/shoppinglists',
+		name: 'shoppinglists',
+		component: ShoppingListView,
+	},
+	{
+		path: '/shoppinglists/:id',
+		name: 'shoppinglist',
+		component: ShoppingListDetail,
+	},
 
 	// Index is the last defined route
 	{ path: '/', name: 'index', component: Index },
