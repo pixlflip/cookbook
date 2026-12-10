@@ -18,6 +18,8 @@ This page provides an overview over the possible API endpoints provided by the a
 
 The [current state](trunk/index.html) of the API work is present as well as the [internal interface](trunk/internal.html). These might evolve over time.
 
+The meal planner, shopping lists and calendar publishing endpoints are documented in [Meal plan, shopping lists and calendar publishing](mealplan-shopping.md).
+
 The following list provides an in depth changelog for the individual epochs:
 
 - [Epoch 0.x.x](changelog/0.html)

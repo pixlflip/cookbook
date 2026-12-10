@@ -31,6 +31,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
 </p>
 A library for all your recipes. It uses JSON files following the schema.org recipe format. To add a recipe to the collection, you can paste in the URL of the recipe, and the provided web page will be parsed and downloaded to whichever folder you specify in the app settings.
 
+## About this fork
+
+This repository is the `pixlflip/cookbook` fork of Nextcloud Cookbook, maintained for a private family installation. It keeps the upstream app id `cookbook`, namespace, routes and data formats, so an existing installation keeps working. On top of upstream it adds a meal planner, shopping lists generated from the plan and publishing the plan to a Nextcloud calendar.
+
+The version scheme is `10.x.y`, starting at `10.0.0`. The upstream app is at `0.11.x`; the higher major version makes sure the Nextcloud App Store never offers an "update" that would overwrite this build. Updates are installed from the GitHub releases of [pixlflip/cookbook](https://github.com/pixlflip/cookbook/releases), not from the Nextcloud App Store.
+
 ## 📱 Clients & Third-Party Tools
 
 The app works generally in any modern browser. Additionally, there are specialized clients and community-created tools available, including mobile apps for Android and iOS as well as third-party converters and scripts. You can find an full overview [here](docs/readme/clients/index.md).
