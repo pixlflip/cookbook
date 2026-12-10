@@ -63,6 +63,32 @@ return [
 		['name' => 'config_api#config', 'url' => '/api/v1/config', 'verb' => 'POST'],
 		['name' => 'config_api#reindex', 'url' => '/api/v1/reindex', 'verb' => 'POST'],
 
+		// Meal plan
+		['name' => 'meal_plan_api#index', 'url' => '/api/v1/mealplan', 'verb' => 'GET'],
+		['name' => 'meal_plan_api#create', 'url' => '/api/v1/mealplan', 'verb' => 'POST'],
+		['name' => 'meal_plan_api#settings', 'url' => '/api/v1/mealplan/settings', 'verb' => 'GET'],
+		['name' => 'meal_plan_api#updateSettings', 'url' => '/api/v1/mealplan/settings', 'verb' => 'POST'],
+		['name' => 'meal_plan_api#update', 'url' => '/api/v1/mealplan/{id}', 'verb' => 'PUT'],
+		['name' => 'meal_plan_api#destroy', 'url' => '/api/v1/mealplan/{id}', 'verb' => 'DELETE'],
+
+		// Shopping lists
+		['name' => 'shopping_list_api#index', 'url' => '/api/v1/shoppinglists', 'verb' => 'GET'],
+		['name' => 'shopping_list_api#create', 'url' => '/api/v1/shoppinglists', 'verb' => 'POST'],
+		['name' => 'shopping_list_api#aisles', 'url' => '/api/v1/shoppinglists/aisles', 'verb' => 'GET'],
+		['name' => 'shopping_list_api#generate', 'url' => '/api/v1/shoppinglists/generate', 'verb' => 'POST'],
+		['name' => 'shopping_list_api#show', 'url' => '/api/v1/shoppinglists/{id}', 'verb' => 'GET'],
+		['name' => 'shopping_list_api#update', 'url' => '/api/v1/shoppinglists/{id}', 'verb' => 'PUT'],
+		['name' => 'shopping_list_api#destroy', 'url' => '/api/v1/shoppinglists/{id}', 'verb' => 'DELETE'],
+		['name' => 'shopping_list_api#export', 'url' => '/api/v1/shoppinglists/{id}/export', 'verb' => 'GET'],
+		['name' => 'shopping_list_api#addItem', 'url' => '/api/v1/shoppinglists/{id}/items', 'verb' => 'POST'],
+		['name' => 'shopping_list_api#updateItem', 'url' => '/api/v1/shoppinglists/{id}/items/{itemId}', 'verb' => 'PUT'],
+		['name' => 'shopping_list_api#deleteItem', 'url' => '/api/v1/shoppinglists/{id}/items/{itemId}', 'verb' => 'DELETE'],
+		['name' => 'shopping_list_api#moveItem', 'url' => '/api/v1/shoppinglists/{id}/items/{itemId}/aisle', 'verb' => 'POST'],
+
+		// Calendars
+		['name' => 'calendar_api#index', 'url' => '/api/v1/calendars', 'verb' => 'GET'],
+		['name' => 'calendar_api#publish', 'url' => '/api/v1/calendars/publish', 'verb' => 'POST'],
+
 		// Preflight option for CORS API
 		['name' => 'util_api#preflighted_cors', 'url' => '/api/{path}', 'verb' => 'OPTIONS', 'requirements' => ['path' => '.+']],
 	],

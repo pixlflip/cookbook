@@ -45,6 +45,26 @@ class UserConfigHelper {
 	protected const KEY_PRINT_IMAGE = 'print_image';
 	protected const KEY_VISIBLE_INFO_BLOCKS = 'visible_info_blocks';
 	protected const KEY_FOLDER = 'folder';
+	protected const KEY_MEALPLAN_SLOT_TIMES = 'mealplan_slot_times';
+	protected const KEY_MEALPLAN_SLOT_DURATIONS = 'mealplan_slot_durations';
+	protected const KEY_CALENDAR_LAST = 'calendar_last';
+	protected const KEY_CALENDAR_PUBLISH_STATE = 'calendar_publish_state';
+
+	/** @var array<string, string> */
+	public const DEFAULT_SLOT_TIMES = [
+		'breakfast' => '08:00',
+		'lunch' => '12:00',
+		'dinner' => '17:30',
+		'snack' => '15:00',
+	];
+
+	/** @var array<string, int> */
+	public const DEFAULT_SLOT_DURATIONS = [
+		'breakfast' => 30,
+		'lunch' => 45,
+		'dinner' => 60,
+		'snack' => 15,
+	];
 
 	/**
 	 * Checks if the user is logged in and the configuration can be obtained at all
@@ -229,5 +249,95 @@ class UserConfigHelper {
 	 */
 	public function setFolderName(string $value): void {
 		$this->setRawValue(self::KEY_FOLDER, $value);
+	}
+
+	/**
+	 * Default time of day (HH:MM) used when publishing each meal plan slot.
+	 *
+	 * @return array<string, string>
+	 */
+	public function getMealPlanSlotTimes(): array {
+		$raw = $this->getRawValue(self::KEY_MEALPLAN_SLOT_TIMES);
+		$stored = $raw === '' ? [] : (json_decode($raw, true) ?: []);
+
+		return array_merge(self::DEFAULT_SLOT_TIMES, array_filter($stored, fn ($v) => is_string($v)));
+	}
+
+	/**
+	 * @param array<string, string> $times
+	 */
+	public function setMealPlanSlotTimes(array $times): void {
+		$clean = [];
+		foreach (self::DEFAULT_SLOT_TIMES as $slot => $default) {
+			$value = $times[$slot] ?? $default;
+			if (preg_match('/^\d{1,2}:\d{2}$/', $value)) {
+				$clean[$slot] = $value;
+			}
+		}
+
+		$this->setRawValue(self::KEY_MEALPLAN_SLOT_TIMES, json_encode($clean));
+	}
+
+	/**
+	 * Duration in minutes of the calendar event of each slot.
+	 *
+	 * @return array<string, int>
+	 */
+	public function getMealPlanSlotDurations(): array {
+		$raw = $this->getRawValue(self::KEY_MEALPLAN_SLOT_DURATIONS);
+		$stored = $raw === '' ? [] : (json_decode($raw, true) ?: []);
+
+		return array_merge(self::DEFAULT_SLOT_DURATIONS, array_filter($stored, fn ($v) => is_numeric($v)));
+	}
+
+	/**
+	 * @param array<string, int> $durations
+	 */
+	public function setMealPlanSlotDurations(array $durations): void {
+		$clean = [];
+		foreach (self::DEFAULT_SLOT_DURATIONS as $slot => $default) {
+			$value = (int)($durations[$slot] ?? $default);
+			$clean[$slot] = $value > 0 ? $value : $default;
+		}
+
+		$this->setRawValue(self::KEY_MEALPLAN_SLOT_DURATIONS, json_encode($clean));
+	}
+
+	/**
+	 * The calendar URI the user published to last.
+	 */
+	public function getLastCalendar(): string {
+		return $this->getRawValue(self::KEY_CALENDAR_LAST);
+	}
+
+	public function setLastCalendar(string $calendarUri): void {
+		$this->setRawValue(self::KEY_CALENDAR_LAST, $calendarUri);
+	}
+
+	/**
+	 * Timezone of the user (falls back to the server timezone).
+	 */
+	public function getTimezone(): string {
+		$this->ensureUserIsLoggedIn();
+
+		return $this->config->getUserValue($this->userId, 'core', 'timezone', date_default_timezone_get());
+	}
+
+	/**
+	 * Per-user publish state: plan entry id => event metadata.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public function getCalendarPublishState(): array {
+		$raw = $this->getRawValue(self::KEY_CALENDAR_PUBLISH_STATE);
+
+		return $raw === '' ? [] : (json_decode($raw, true) ?: []);
+	}
+
+	/**
+	 * @param array<string, array<string, mixed>> $state
+	 */
+	public function setCalendarPublishState(array $state): void {
+		$this->setRawValue(self::KEY_CALENDAR_PUBLISH_STATE, json_encode($state));
 	}
 }
