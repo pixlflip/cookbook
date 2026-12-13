@@ -22,27 +22,34 @@ describe('meal plan date utils', () => {
         expect(toIsoDate(parseIsoDate('2026-12-14'))).toBe('2026-12-14');
     });
 
-    it('finds the Monday of a week', () => {
+    it('finds the Sunday of a week', () => {
         expect(toIsoDate(startOfWeek(new Date(2026, 11, 17, 12)))).toBe(
-            '2026-12-14',
+            '2026-12-13',
         );
-        // Sunday belongs to the week that started on the previous Monday.
-        expect(toIsoDate(startOfWeek(new Date(2026, 11, 20, 12)))).toBe(
-            '2026-12-14',
+        // Sunday starts its own week.
+        expect(toIsoDate(startOfWeek(new Date(2026, 11, 13, 12)))).toBe(
+            '2026-12-13',
+        );
+        // Saturday is the last day of the week that started on Sunday.
+        expect(toIsoDate(startOfWeek(new Date(2026, 11, 19, 12)))).toBe(
+            '2026-12-13',
         );
     });
 
     it('returns seven days for a week', () => {
         const days = weekDays(new Date(2026, 11, 17, 12));
         expect(days).toHaveLength(7);
-        expect(toIsoDate(days[0])).toBe('2026-12-14');
-        expect(toIsoDate(days[6])).toBe('2026-12-20');
+        expect(toIsoDate(days[0])).toBe('2026-12-13');
+        expect(toIsoDate(days[6])).toBe('2026-12-19');
+        expect(days[0].getDay()).toBe(0);
+        expect(days[6].getDay()).toBe(6);
     });
 
     it('builds a complete month grid', () => {
         const days = monthGrid(new Date(2026, 11, 10, 12));
         expect(days.length % 7).toBe(0);
-        expect(toIsoDate(days[0])).toBe('2026-11-30');
+        expect(toIsoDate(days[0])).toBe('2026-11-29');
+        expect(days[0].getDay()).toBe(0);
         expect(days.some((day) => toIsoDate(day) === '2026-12-31')).toBe(true);
     });
 

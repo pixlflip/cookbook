@@ -6,7 +6,7 @@
  * Small pure date helpers for the meal planner.
  *
  * Dates are handled as ISO strings (YYYY-MM-DD) at the boundaries and as
- * local Date objects inside. Weeks start on Monday.
+ * local Date objects inside. Weeks start on Sunday.
  */
 
 /**
@@ -45,15 +45,13 @@ export function addDays(date, days) {
 }
 
 /**
- * Monday of the week containing the given date.
+ * Sunday of the week containing the given date.
  *
  * @param {Date} date
  * @returns {Date}
  */
 export function startOfWeek(date) {
-    const day = date.getDay(); // 0 = Sunday
-    const diff = day === 0 ? -6 : 1 - day;
-    return addDays(date, diff);
+    return addDays(date, -date.getDay()); // getDay(): 0 = Sunday
 }
 
 /**
@@ -68,7 +66,7 @@ export function weekDays(date) {
 }
 
 /**
- * The days shown in a month grid: complete weeks (Monday first) covering
+ * The days shown in a month grid: complete weeks (Sunday first) covering
  * the whole month, usually 5 or 6 weeks.
  *
  * @param {Date} date any day of the month
