@@ -6,7 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
 
 <template>
     <div v-if="recipe !== null" class="recipe-card">
-        <router-link :to="'/recipe/' + recipe.recipe_id">
+        <router-link
+            :to="'/recipe/' + recipe.recipe_id"
+            @pointerenter="prefetch"
+            @touchstart.passive="prefetch"
+            @focus="prefetch"
+        >
             <lazy-picture
                 v-if="recipe.imageUrl"
                 class="recipe-thumbnail"
@@ -49,16 +54,28 @@ SPDX-License-Identifier: AGPL-3.0-only OR AGPL-3.0-or-later
 
 <script setup lang="ts">
 import moment from '@nextcloud/moment';
+import api from 'cookbook/js/api-interface';
+import { prefetchRecipe } from 'cookbook/js/recipeCache';
 import LazyPicture from '../Utilities/LazyPicture.vue';
 
 const t = window.t;
 
-defineProps({
+const props = defineProps({
     recipe: {
         type: Object,
         default: () => null,
     },
 });
+
+/**
+ * Start loading the recipe as soon as the pointer or a finger lands on the
+ * card, so the recipe page usually opens from cache with no wait.
+ */
+const prefetch = () => {
+    if (props.recipe?.recipe_id) {
+        prefetchRecipe(props.recipe.recipe_id, api.recipes.get);
+    }
+};
 
 const formatDateTime = (dt: string | null) => {
     if (!dt) return null;

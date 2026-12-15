@@ -95,7 +95,7 @@ class RecipeImplementation {
 
 		foreach ($recipes as $i => $recipe) {
 			$recipes[$i]['imageUrl'] = $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $recipe['recipe_id'], 'size' => 'thumb', 't' => $this->service->getRecipeFolderEtag($recipe['recipe_id'])]);
-			$recipes[$i]['imagePlaceholderUrl'] = $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $recipe['recipe_id'], 'size' => 'thumb16']);
+			$recipes[$i]['imagePlaceholderUrl'] = $this->urlGenerator->linkToRoute('cookbook.recipe.image', ['id' => $recipe['recipe_id'], 'size' => 'thumb16', 't' => $this->service->getRecipeFolderEtag($recipe['recipe_id'])]);
 
 			$recipes[$i] = $this->stubFilter->apply($recipes[$i]);
 		}
@@ -224,10 +224,18 @@ class RecipeImplementation {
 		$acceptHeader = $this->request->getHeader('Accept');
 		$acceptedExtensions = $this->acceptHeaderParser->parseHeader($acceptHeader);
 
+		// Image URLs handed out by the API carry the recipe folder's ETag as `t`,
+		// so a changed image always gets a new URL. Versioned URLs can therefore
+		// be cached by the browser for a long time; unversioned ones only briefly.
+		// `private` because the images sit behind the user's login.
+		$cacheControl = empty($_GET['t'])
+			? 'private, max-age=300'
+			: 'private, max-age=31536000, immutable';
+
 		try {
 			$file = $this->service->getRecipeImageFileByFolderId($id, $_GET['size'] ?? 'full');
 
-			return new FileDisplayResponse($file, Http::STATUS_OK, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'public, max-age=604800']);
+			return new FileDisplayResponse($file, Http::STATUS_OK, ['Content-Type' => 'image/jpeg', 'Cache-Control' => $cacheControl]);
 		} catch (\Exception $e) {
 			if (array_search('svg', $acceptedExtensions, true) === false) {
 				// We may not serve a SVG image. Tell the client about the missing image.
@@ -240,7 +248,7 @@ class RecipeImplementation {
 				// The client accepts the SVG file. Send it.
 				$file = file_get_contents(dirname(__FILE__) . '/../../../img/recipe.svg');
 
-				return new DataDisplayResponse($file, Http::STATUS_OK, ['Content-Type' => 'image/svg+xml']);
+				return new DataDisplayResponse($file, Http::STATUS_OK, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => $cacheControl]);
 			}
 		}
 	}
@@ -522,7 +530,8 @@ class RecipeImplementation {
 					'cookbook.recipe.image',
 					[
 						'id' => $recipe['recipe_id'],
-						'size' => 'thumb16'
+						'size' => 'thumb16',
+						't' => $this->service->getRecipeFolderEtag($recipe['recipe_id'])
 					]
 				);
 
@@ -561,7 +570,8 @@ class RecipeImplementation {
 					'cookbook.recipe.image',
 					[
 						'id' => $recipe['recipe_id'],
-						'size' => 'thumb16'
+						'size' => 'thumb16',
+						't' => $this->service->getRecipeFolderEtag($recipe['recipe_id'])
 					]
 				);
 
@@ -602,7 +612,8 @@ class RecipeImplementation {
 					'cookbook.recipe.image',
 					[
 						'id' => $recipe['recipe_id'],
-						'size' => 'thumb16'
+						'size' => 'thumb16',
+						't' => $this->service->getRecipeFolderEtag($recipe['recipe_id'])
 					]
 				);
 

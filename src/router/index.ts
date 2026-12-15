@@ -12,12 +12,18 @@ import { createRouter, createWebHashHistory, Router } from 'vue-router';
 
 import Index from '../components/AppIndex.vue';
 import NotFound from '../components/NotFound.vue';
-import MealPlanView from '../components/MealPlan/MealPlanView.vue';
-import ShoppingListDetail from '../components/ShoppingList/ShoppingListDetail.vue';
-import ShoppingListView from '../components/ShoppingList/ShoppingListView.vue';
 import RecipeView from '../components/RecipeView/RecipeView.vue';
-import RecipeEdit from '../components/RecipeEdit.vue';
 import Search from '../components/SearchResults.vue';
+
+// The list, search and recipe views are what people open most, so they stay
+// in the main bundle. The editor, meal planner and shopping lists load on
+// first use, which keeps the first page load smaller.
+const RecipeEdit = () => import('../components/RecipeEdit.vue');
+const MealPlanView = () => import('../components/MealPlan/MealPlanView.vue');
+const ShoppingListDetail = () =>
+	import('../components/ShoppingList/ShoppingListDetail.vue');
+const ShoppingListView = () =>
+	import('../components/ShoppingList/ShoppingListView.vue');
 
 // The router will try to match routers in a descending order.
 // Routes that share the same root, must be listed from the

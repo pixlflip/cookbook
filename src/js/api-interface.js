@@ -6,6 +6,15 @@ import axios from '@nextcloud/axios';
 
 import { generateUrl } from '@nextcloud/router';
 
+import {
+    currentGeneration,
+    invalidateAll,
+    invalidateRecipe,
+    isCurrent,
+    setCachedList,
+    setCachedRecipe,
+} from './recipeCache';
+
 const instance = axios;
 
 const baseUrl = `${generateUrl('apps/cookbook')}/webapp`;
@@ -53,16 +62,40 @@ instance.interceptors.response.use(
 
 axios.defaults.headers.common.Accept = 'application/json';
 
+// Writes invalidate the recipe cache whether they succeed or fail, so the
+// next read always goes to the server.
+function invalidating(promise, id) {
+    return promise.finally(() => {
+        if (id === undefined) {
+            invalidateAll();
+        } else {
+            invalidateRecipe(id);
+        }
+    });
+}
+
 function createNewRecipe(recipe) {
-    return instance.post(`${baseUrl}/recipes`, recipe);
+    return invalidating(instance.post(`${baseUrl}/recipes`, recipe));
 }
 
 function getRecipe(id) {
-    return instance.get(`${baseUrl}/recipes/${id}`);
+    const startedAt = currentGeneration();
+    return instance.get(`${baseUrl}/recipes/${id}`).then((response) => {
+        if (isCurrent(startedAt)) {
+            setCachedRecipe(id, response.data);
+        }
+        return response;
+    });
 }
 
 function getAllRecipes() {
-    return instance.get(`${baseUrl}/recipes`);
+    const startedAt = currentGeneration();
+    return instance.get(`${baseUrl}/recipes`).then((response) => {
+        if (isCurrent(startedAt)) {
+            setCachedList(response.data);
+        }
+        return response;
+    });
 }
 
 function getAllRecipesOfCategory(categoryName) {
@@ -78,19 +111,19 @@ function searchRecipes(search) {
 }
 
 function updateRecipe(id, recipe) {
-    return instance.put(`${baseUrl}/recipes/${id}`, recipe);
+    return invalidating(instance.put(`${baseUrl}/recipes/${id}`, recipe), id);
 }
 
 function deleteRecipe(id) {
-    return instance.delete(`${baseUrl}/recipes/${id}`);
+    return invalidating(instance.delete(`${baseUrl}/recipes/${id}`), id);
 }
 
 function importRecipe(url) {
-    return instance.post(`${baseUrl}/import`, `url=${url}`);
+    return invalidating(instance.post(`${baseUrl}/import`, `url=${url}`));
 }
 
 function importRecipesBulk(urls) {
-    return instance.post(`${apiV1Url}/import/bulk`, { urls });
+    return invalidating(instance.post(`${apiV1Url}/import/bulk`, { urls }));
 }
 
 function extractCollection(url) {
@@ -101,7 +134,7 @@ function importRecipesFile(file, duplicateMode = 'skip') {
     const data = new FormData();
     data.append('file', file);
     data.append('duplicateMode', duplicateMode);
-    return instance.post(`${apiV1Url}/import/file`, data);
+    return invalidating(instance.post(`${apiV1Url}/import/file`, data));
 }
 
 function getAllCategories() {
@@ -109,9 +142,11 @@ function getAllCategories() {
 }
 
 function updateCategoryName(oldName, newName) {
-    return instance.put(`${baseUrl}/category/${encodeURIComponent(oldName)}`, {
-        name: newName,
-    });
+    return invalidating(
+        instance.put(`${baseUrl}/category/${encodeURIComponent(oldName)}`, {
+            name: newName,
+        }),
+    );
 }
 
 function getAllKeywords() {
@@ -131,7 +166,7 @@ function updateUpdateInterval(newInterval) {
 }
 
 function updateRecipeDirectory(newDir) {
-    return instance.post(`${baseUrl}/config`, { folder: newDir });
+    return invalidating(instance.post(`${baseUrl}/config`, { folder: newDir }));
 }
 
 function updateVisibleInfoBlocks(visibleInfoBlocks) {
@@ -139,7 +174,7 @@ function updateVisibleInfoBlocks(visibleInfoBlocks) {
 }
 
 function reindex() {
-    return instance.post(`${baseUrl}/reindex`);
+    return invalidating(instance.post(`${baseUrl}/reindex`));
 }
 
 // Meal plan
