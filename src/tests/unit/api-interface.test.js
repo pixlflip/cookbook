@@ -70,4 +70,18 @@ describe('api-interface', () => {
         expect(next.status).toBe(200);
         expect(receivedTokens).toEqual(['old-token', 'new-token', 'new-token']);
     });
+
+    it('writes invalidate the recipe cache', async () => {
+        const cache = await import('../../js/recipeCache');
+        cache.setCachedList([{ recipe_id: 5 }]);
+        cache.setCachedRecipe(5, { id: 5 });
+
+        await api.recipes.update(5, { id: 5 });
+        expect(cache.getCachedRecipe(5)).toBeNull();
+        expect(cache.getCachedList()).toBeNull();
+
+        cache.setCachedRecipe(6, { id: 6 });
+        await api.recipes.delete(6);
+        expect(cache.getCachedRecipe(6)).toBeNull();
+    });
 });

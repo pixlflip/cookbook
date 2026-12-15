@@ -381,6 +381,12 @@ import {
 import { useRoute, useRouter } from 'vue-router';
 
 import api from 'cookbook/js/api-interface';
+import {
+    getCachedRecipe,
+    getPendingRecipe,
+    isRecipeFresh,
+    sameData,
+} from 'cookbook/js/recipeCache';
 import helpers from 'cookbook/js/helper';
 import normalizeMarkdown from 'cookbook/js/title-rename';
 import { showSimpleAlertModal } from 'cookbook/js/modals';
@@ -629,7 +635,59 @@ const keywordClicked = (keyword: string) => {
     }
 };
 
-const setup = async () => {
+/**
+ * Show a recipe from the in-memory cache instantly, then refresh it from the
+ * server in the background. Returns true if the cached copy was shown.
+ */
+const showCachedRecipe = (): boolean => {
+    const cached = getCachedRecipe(routeId.value);
+    if (!cached) {
+        return false;
+    }
+    // setRecipe stores a deep copy, so the cached object stays untouched.
+    legacyStore.setRecipe({ recipe: cached });
+    legacyStore.setPage({ page: 'recipe' });
+    recipeYield.value = legacyStore.recipe.recipeYield;
+    isLoading.value = false;
+
+    // Just fetched (e.g. by the hover prefetch): no need to ask again.
+    if (isRecipeFresh(routeId.value, 15000)) {
+        return true;
+    }
+
+    const id = routeId.value;
+    api.recipes
+        .get(id)
+        .then((response) => {
+            // Ignore the answer if the user has moved on to another recipe.
+            if (id !== routeId.value || sameData(cached, response.data)) {
+                return;
+            }
+            legacyStore.setRecipe({ recipe: response.data });
+            recipeYield.value = legacyStore.recipe.recipeYield;
+        })
+        .catch(() => {
+            // The cached copy stays on screen; a reload shows any real error.
+        });
+    return true;
+};
+
+const setup = async (force = false) => {
+    if (!force) {
+        if (showCachedRecipe()) {
+            return;
+        }
+        // A prefetch from the recipe card may already be on its way.
+        const pendingRecipe = getPendingRecipe(routeId.value);
+        if (pendingRecipe) {
+            isLoading.value = true;
+            await pendingRecipe;
+            if (showCachedRecipe()) {
+                return;
+            }
+        }
+    }
+
     isLoading.value = true;
 
     // Make the control row show that a recipe is loading
@@ -839,7 +897,7 @@ onMounted(() => {
     // Register data load method hook for access from the controls components
     emitter.off('reloadRecipeView');
     emitter.on('reloadRecipeView', () => {
-        setup();
+        setup(true);
     });
 
     if ('wakeLock' in navigator) {

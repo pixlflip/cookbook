@@ -22,6 +22,7 @@ import {
 
 import RecipeList from './List/RecipeList.vue';
 import { useLegacyStore } from '../store';
+import { getCachedList, sameData } from '../js/recipeCache';
 
 const legacyStore = useLegacyStore();
 
@@ -57,11 +58,21 @@ const updatingRecipeDirectory = computed(
  * Load all recipes from the database
  */
 const loadAll = () => {
-    isLoadingRecipeList.value = true;
+    // Show the list we already have right away and refresh it quietly in the
+    // background. Only a first visit shows the loading indicator.
+    const cached = getCachedList();
+    if (cached) {
+        recipes.value = markRaw(cached);
+        legacyStore.setPage({ page: 'index' });
+    } else {
+        isLoadingRecipeList.value = true;
+    }
     api.recipes
         .getAll()
         .then((response) => {
-            recipes.value = markRaw(response.data);
+            if (!sameData(recipes.value, response.data)) {
+                recipes.value = markRaw(response.data);
+            }
 
             // Always set page name last
             legacyStore.setPage({ page: 'index' });

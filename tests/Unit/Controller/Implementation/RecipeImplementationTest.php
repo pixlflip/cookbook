@@ -768,6 +768,54 @@ class RecipeImplementationTest extends TestCase {
 		];
 	}
 
+	public static function dpImageCacheControl(): array {
+		return [
+			'versioned image' => [true, '6543a1b2c3d4e', 'private, max-age=31536000, immutable'],
+			'unversioned image' => [true, null, 'private, max-age=300'],
+			'versioned placeholder svg' => [false, '6543a1b2c3d4e', 'private, max-age=31536000, immutable'],
+			'unversioned placeholder svg' => [false, null, 'private, max-age=300'],
+		];
+	}
+
+	/**
+	 * Image URLs carry the folder ETag as `t`, so versioned responses (real
+	 * images and the SVG placeholder) may be cached long-term by the browser.
+	 *
+	 * @dataProvider dpImageCacheControl
+	 */
+	public function testImageCacheControl(bool $hasImage, ?string $t, string $expected): void {
+		$id = 123;
+		if ($t !== null) {
+			$_GET['t'] = $t;
+		}
+
+		if ($hasImage) {
+			$file = $this->createStub(File::class);
+			$file->method('getMTime')->willReturn(100);
+			$file->method('getName')->willReturn('image.jpg');
+			$this->recipeService->method('getRecipeImageFileByFolderId')->willReturn($file);
+		} else {
+			$this->recipeService->method('getRecipeImageFileByFolderId')->willThrowException(new Exception());
+			$headerContent = 'image/svg+xml';
+			$this->request->method('getHeader')->with('Accept')->willReturn($headerContent);
+			$this->acceptHeaderParser->method('parseHeader')->willReturnMap([
+				[$headerContent, ['svg']],
+			]);
+		}
+
+		try {
+			$ret = $this->sut->image($id);
+		} finally {
+			unset($_GET['t']);
+		}
+
+		$this->assertEquals(200, $ret->getStatus());
+		// getHeaders() needs a running server (CSP, request id); read the
+		// headers the controller set directly.
+		$headers = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($ret);
+		$this->assertEquals($expected, $headers['Cache-Control']);
+	}
+
 	public static function dpImageNotFound() {
 		yield [['jpg', 'png'], 406];
 		yield [['jpg', 'png', 'svg'], 200];
@@ -853,7 +901,7 @@ class RecipeImplementationTest extends TestCase {
 		for ($i = 0; $i < count($ret); $i++) {
 			$id = $ret[$i]['recipe_id'];
 			$ret[$i]['imageUrl'] = "/path/to/controller/$id/thumb?t={$ret[$i]['etag']}";
-			$ret[$i]['imagePlaceholderUrl'] = "/path/to/controller/$id/thumb16";
+			$ret[$i]['imagePlaceholderUrl'] = "/path/to/controller/$id/thumb16?t={$ret[$i]['etag']}";
 		}
 
 		return $ret;
